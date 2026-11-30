@@ -88,6 +88,10 @@ void ui_event_setting_time(lv_event_t *e);
 lv_obj_t *ui_setting_time;
 lv_obj_t *ui_setting_time_icon;
 lv_obj_t *ui_setting_time_title;
+
+lv_obj_t *ui_setting_beep;
+lv_obj_t *ui_setting_beep_title;
+lv_obj_t *ui_setting_beep_cfg;
 lv_obj_t *ui_scrolldots3;
 lv_obj_t *ui_scrolldots31;
 lv_obj_t *ui_scrolldots32;
@@ -427,7 +431,7 @@ void ui_infobar_init(lv_obj_t *ui_infobar)
       lv_obj_set_height(ui_infobar, LV_SIZE_CONTENT); /// 1
       lv_obj_set_x(ui_infobar, 130);
       lv_obj_set_y(ui_infobar, 40);
-      lv_label_set_text(ui_infobar, "atoms/ATOMS");
+      lv_label_set_text(ui_infobar, "----hPa");
       lv_obj_set_style_text_font(ui_infobar, &ui_font_font1, LV_PART_MAIN | LV_STATE_DEFAULT);
       lv_obj_set_style_bg_color(ui_infobar, lv_color_hex(0xFF1010), LV_PART_MAIN | LV_STATE_DEFAULT);
 }
@@ -1061,6 +1065,32 @@ void ui_screen_setting_screen_init(void)
       lv_obj_set_align(ui_setting_time_title, LV_ALIGN_CENTER);
       lv_label_set_text(ui_setting_time_title, "Date&Time");
       lv_obj_set_style_text_font(ui_setting_time_title, &ui_font_font1, LV_PART_MAIN | LV_STATE_DEFAULT);
+
+      ui_setting_beep = lv_obj_create(ui_screen_setting);
+      lv_obj_set_width(ui_setting_beep, 436);
+      lv_obj_set_height(ui_setting_beep, 60);
+      lv_obj_set_x(ui_setting_beep, 0);
+      lv_obj_set_y(ui_setting_beep, 155);
+      lv_obj_set_align(ui_setting_beep, LV_ALIGN_CENTER);
+      lv_obj_clear_flag(ui_setting_beep, LV_OBJ_FLAG_SCROLLABLE); /// Flags
+
+      ui_setting_beep_title = lv_label_create(ui_setting_beep);
+      lv_obj_set_width(ui_setting_beep_title, LV_SIZE_CONTENT);  /// 1
+      lv_obj_set_height(ui_setting_beep_title, LV_SIZE_CONTENT); /// 1
+      lv_obj_set_align(ui_setting_beep_title, LV_ALIGN_LEFT_MID);
+      lv_label_set_text(ui_setting_beep_title, "Pressure Beep");
+      lv_obj_set_style_text_font(ui_setting_beep_title, &ui_font_font1, LV_PART_MAIN | LV_STATE_DEFAULT);
+
+      ui_setting_beep_cfg = lv_switch_create(ui_setting_beep);
+      lv_obj_set_width(ui_setting_beep_cfg, 50);
+      lv_obj_set_height(ui_setting_beep_cfg, 25);
+      lv_obj_set_align(ui_setting_beep_cfg, LV_ALIGN_RIGHT_MID);
+      lv_obj_set_ext_click_area(ui_setting_beep_cfg, 15);
+      lv_obj_add_state(ui_setting_beep_cfg, LV_STATE_CHECKED); /// States
+      lv_obj_set_style_bg_color(ui_setting_beep_cfg, lv_color_hex(0x363636), LV_PART_MAIN | LV_STATE_DEFAULT);
+      lv_obj_set_style_bg_opa(ui_setting_beep_cfg, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
+      lv_obj_set_style_bg_color(ui_setting_beep_cfg, lv_color_hex(0x529D53), LV_PART_INDICATOR | LV_STATE_CHECKED);
+      lv_obj_set_style_bg_opa(ui_setting_beep_cfg, 255, LV_PART_INDICATOR | LV_STATE_CHECKED);
 
       ui_scrolldots3 = lv_obj_create(ui_screen_setting);
       lv_obj_set_width(ui_scrolldots3, 100);

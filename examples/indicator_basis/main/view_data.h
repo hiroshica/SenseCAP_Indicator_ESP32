@@ -134,6 +134,13 @@ struct atmosphere_record
     float now_hum;
 };
 
+// IPアドレスの下に表示する気圧
+struct view_data_atmosphere_info
+{
+    bool  alert;    // true: 10分間に10hPa以上変動した
+    float value;    // hPa  alert時は現在値、通常時は最後に記録した値
+};
+
 
 enum {
     VIEW_EVENT_SCREEN_START = 0,  // uint8_t, enum start_screen, which screen when start
@@ -183,6 +190,9 @@ enum {
     VIEW_EVENT_SCREEN_CTRL,   // bool  0:disable , 1:enable
 
     VIEW_EVENT_WBGT_ATOMOS,
+    VIEW_EVENT_ATMOSPHERE_INFO, // struct view_data_atmosphere_info
+    VIEW_EVENT_BEEP_CFG,        // bool  true: 鳴らす (保存値を画面に反映)
+    VIEW_EVENT_BEEP_CFG_APPLY,  // bool  true: 鳴らす (画面での変更を保存)
 
     VIEW_EVENT_ALL,
 };

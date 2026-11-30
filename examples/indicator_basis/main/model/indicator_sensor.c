@@ -72,6 +72,28 @@ static esp_timer_handle_t   sensor_history_data_timer_handle;
 
 static QueueHandle_t updata_queue_handle = NULL;
 
+// 気圧の急変チェック用。10秒ごとの最小/最大を直近10分間分だけ保持する
+#define PA_WINDOW_BUCKET_SEC  (10)
+#define PA_WINDOW_BUCKET_CNT  (600 / PA_WINDOW_BUCKET_SEC)
+#define PA_ALERT_DIFF         (10.0f)   // hPa
+#define PA_VALID_MIN          (300.0f)  // DPS310の測定範囲(hPa)
+#define PA_VALID_MAX          (1200.0f)
+
+#define BEEP_CFG_STORAGE      "beep"
+#define PA_ALERT_BEEP_MS      (200)
+
+struct pa_window_bucket
+{
+    int64_t id;     // 起動からの時間/PA_WINDOW_BUCKET_SEC + 1 (0は未使用)
+    float   min;
+    float   max;
+};
+
+static struct pa_window_bucket  __g_pa_window[PA_WINDOW_BUCKET_CNT];
+static bool   __g_beep_enable = true;       // 気圧のビープ音を鳴らすか (Setting画面で変更)
+static float  __g_pa_now = 0.0f;            // 最新の有効な測定値
+static float  __g_pa_last_record = 0.0f;    // 最後に履歴へ記録した値 (0は未記録)
+
 static void __sensor_history_data_get( struct sensor_history_data  *p_history, struct view_data_sensor_history_data *p_data)
 {
     xSemaphoreTake(__g_data_mutex, portMAX_DELAY);
@@ -521,6 +543,10 @@ static void __sensor_history_data_day_insert_pa(struct sensor_data_average p_dat
     if( p_cur->per_hour_cnt >=1) {
         p_data_day[DAY_MAX-1].valid = true;
         p_data_day[DAY_MAX-1].data = p_cur->average;
+        // 測定失敗時の値(898989)が平均に混ざった記録は表示に使わない
+        if( p_cur->average >= PA_VALID_MIN && p_cur->average <= PA_VALID_MAX ) {
+            __g_pa_last_record = p_cur->average;
+        }
 
         //clear present data 
         p_cur->per_hour_cnt = 0;
@@ -619,6 +645,88 @@ static void __sensor_history_data_check(time_t now)
     xSemaphoreGive(__g_data_mutex);
 }
 
+// 長さ(ms)を付けて送る。RP2040側が長さの指定に対応している必要がある
+static void __alert_beep(void)
+{
+    uint32_t beep_ms = PA_ALERT_BEEP_MS;
+    __cmd_send(PKT_TYPE_CMD_BEEP_ON, &beep_ms, sizeof(beep_ms));
+}
+
+// 時刻同期の影響を受けないよう、起動からの経過時間を使う
+static int64_t __pa_window_id_get(void)
+{
+    return esp_timer_get_time() / (1000000LL * PA_WINDOW_BUCKET_SEC) + 1;
+}
+
+// __g_data_mutexを取得した状態で呼ぶこと
+static void __pa_window_add(float value)
+{
+    if( !(value >= PA_VALID_MIN && value <= PA_VALID_MAX) ) {
+        return; // 異常値で誤って赤表示にしない
+    }
+
+    int64_t id = __pa_window_id_get();
+    struct pa_window_bucket *p_bucket = &__g_pa_window[id % PA_WINDOW_BUCKET_CNT];
+
+    if( p_bucket->id != id ) {
+        p_bucket->id = id;
+        p_bucket->min = value;
+        p_bucket->max = value;
+    } else {
+        if( p_bucket->min > value ) {
+            p_bucket->min = value;
+        }
+        if( p_bucket->max < value ) {
+            p_bucket->max = value;
+        }
+    }
+    __g_pa_now = value;
+}
+
+// 直近10分間の値と現在値を比べ、画面上部の気圧表示を更新する
+static void __atmosphere_info_update(void)
+{
+    static bool last_alert = false;
+    struct view_data_atmosphere_info info = { 0 };
+    bool alert_changed = false;
+
+    xSemaphoreTake(__g_data_mutex, portMAX_DELAY);
+    int64_t id = __pa_window_id_get();
+    float now_value = __g_pa_now;
+
+    for( int i = 0; i < PA_WINDOW_BUCKET_CNT; i++ ) {
+        struct pa_window_bucket *p_bucket = &__g_pa_window[i];
+        if( p_bucket->id == 0 || (id - p_bucket->id) >= PA_WINDOW_BUCKET_CNT ) {
+            continue;
+        }
+        if( (now_value - p_bucket->min) >= PA_ALERT_DIFF || (p_bucket->max - now_value) >= PA_ALERT_DIFF ) {
+            info.alert = true;
+            break;
+        }
+    }
+
+    // 起動直後でまだ記録がない間は現在値を表示する
+    info.value = (info.alert || __g_pa_last_record == 0.0f) ? now_value : __g_pa_last_record;
+
+    if( last_alert != info.alert ) {
+        last_alert = info.alert;
+        alert_changed = true;
+    }
+    xSemaphoreGive(__g_data_mutex);
+
+    if( info.value == 0.0f ) {
+        return; // まだ一度も測定していない
+    }
+    if( alert_changed ) {
+        ESP_LOGI(TAG, "atmosphere alert:%d, value:%.1f", info.alert, info.value);
+        // 赤表示に変わった時に1回だけ鳴らす
+        if( info.alert && __g_beep_enable ) {
+            __alert_beep();
+        }
+    }
+    esp_event_post_to(view_event_handle, VIEW_EVENT_BASE, VIEW_EVENT_ATMOSPHERE_INFO, &info, sizeof(info), portMAX_DELAY);
+}
+
 static void __check_atmosphere(int prev_mday)
 {
     xSemaphoreTake(__g_data_mutex, portMAX_DELAY);
@@ -663,7 +771,9 @@ static void __check_atmosphere(int prev_mday)
         if(elaped >= 10 && elaped  < 1000){
             atmosphere_record_data.atmosphere_over10 = true;
             ESP_LOGI(TAG, "================ Histroy [%4d][%d:%d][ true] ================", elaped,(int)old_atmosphere,(int)now_atmosphere);
-            __cmd_send(PKT_TYPE_CMD_BEEP_ON, NULL, 0);
+            if( __g_beep_enable ) {
+                __cmd_send(PKT_TYPE_CMD_BEEP_ON, NULL, 0);
+            }
         }
         else{
             ESP_LOGI(TAG, "================ Histroy [%4d][%d:%d][false] ================", elaped,(int)old_atmosphere,(int)now_atmosphere);
@@ -847,6 +957,7 @@ static void sensor_history_data_updata_task(void *arg)
                 int prev_mday = timeinfo.tm_mday;
 
                 __check_atmosphere(prev_mday);
+                __atmosphere_info_update();
             }
         }
 
@@ -919,6 +1030,7 @@ static void __sensor_present_data_update_pa(struct sensor_present_data *p_data, 
         p_data->day_min = vaule;
         p_data->day_max = vaule;
     }
+    __pa_window_add(vaule);
     //ESP_LOGI(TAG, "================ update PA:%d(min:%d max:%d) ================" ,p_data->per_day_cnt, (int)p_data->day_min, (int)p_data->day_max);
 
     xSemaphoreGive(__g_data_mutex);
@@ -1000,6 +1112,7 @@ static int __data_parse_handle(uint8_t *p_data, ssize_t len)
 
             esp_event_post_to(view_event_handle, VIEW_EVENT_BASE, VIEW_EVENT_SENSOR_DATA, \
                            &data, sizeof(struct view_data_sensor_data ), portMAX_DELAY);
+            __atmosphere_info_update();
             break; 
         } 
 
@@ -1107,6 +1220,27 @@ static void esp32_rp2040_comm_task(void *arg)
     }
 }
 
+static void __beep_cfg_restore(void)
+{
+    bool enable = true;
+    size_t len = sizeof(enable);
+    esp_err_t ret = indicator_storage_read(BEEP_CFG_STORAGE, (void *)&enable, &len);
+    if( ret == ESP_OK && len == sizeof(enable) ) {
+        __g_beep_enable = enable;
+    }
+    ESP_LOGI(TAG, "beep cfg:%d", __g_beep_enable);
+}
+
+static void __beep_cfg_apply(bool enable)
+{
+    __g_beep_enable = enable;
+    if( enable ) {
+        __alert_beep(); // Onにした時に音を確認できるよう試しに鳴らす
+    }
+    esp_err_t ret = indicator_storage_write(BEEP_CFG_STORAGE, (void *)&enable, sizeof(enable));
+    ESP_LOGI(TAG, "beep cfg:%d, save ret:%d", enable, ret);
+}
+
 static void __sensor_shutdown(void)
 {
     int ret = 0;
@@ -1171,6 +1305,10 @@ static void __view_event_handler(void* handler_args, esp_event_base_t base, int3
         case VIEW_EVENT_SHUTDOWN: {
             ESP_LOGI(TAG, "event: VIEW_EVENT_SHUTDOWN");
             __sensor_shutdown();
+            break;
+        }
+        case VIEW_EVENT_BEEP_CFG_APPLY: {
+            __beep_cfg_apply(*(bool *)event_data);
             break;
         }
 //debug ui 
@@ -1385,7 +1523,9 @@ int indicator_sensor_init(void)
     updata_queue_handle = xQueueCreate(5*2, sizeof( struct updata_queue_msg));
 
     __sensor_history_data_restore();
-    
+    __beep_cfg_restore();
+    esp_event_post_to(view_event_handle, VIEW_EVENT_BASE, VIEW_EVENT_BEEP_CFG, &__g_beep_enable, sizeof(__g_beep_enable), portMAX_DELAY);
+
     __sensor_history_data_update_init();
 
     xTaskCreate(esp32_rp2040_comm_task, "esp32_rp2040_comm_task", ESP32_RP2040_COMM_TASK_STACK_SIZE, NULL, 2, NULL);
@@ -1409,6 +1549,9 @@ int indicator_sensor_init(void)
                                                             __view_event_handler, NULL, NULL));
     ESP_ERROR_CHECK(esp_event_handler_instance_register_with(view_event_handle, 
                                                             VIEW_EVENT_BASE, VIEW_EVENT_SHUTDOWN, 
+                                                            __view_event_handler, NULL, NULL));
+    ESP_ERROR_CHECK(esp_event_handler_instance_register_with(view_event_handle, 
+                                                            VIEW_EVENT_BASE, VIEW_EVENT_BEEP_CFG_APPLY, 
                                                             __view_event_handler, NULL, NULL));
 }
 

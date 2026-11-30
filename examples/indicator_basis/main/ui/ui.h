@@ -167,6 +167,8 @@ extern lv_obj_t *ui_infobar1;
 extern lv_obj_t *ui_infobar2;
 extern lv_obj_t *ui_infobar3;
 
+extern lv_obj_t *ui_setting_beep_cfg;
+
 LV_IMG_DECLARE( ui_img_wifi_disconet_png);   // assets/wifi_disconet.png
 LV_IMG_DECLARE( ui_img_location_png);   // assets/location.png
 LV_IMG_DECLARE( ui_img_temp_1_png);   // assets/temp_1.png
