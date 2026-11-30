@@ -7,6 +7,9 @@
 
 #define TIME_CFG_STORAGE  "time-cfg"
 
+// Time zone used when auto_update_zone is enabled (POSIX TZ: JST = UTC+9, no DST)
+#define DEFAULT_TIME_ZONE  "JST-9"
+
 struct indicator_time
 {
     struct view_data_time_cfg cfg;
@@ -106,6 +109,7 @@ static void __time_zone_set(struct view_data_time_cfg *p_cfg)
             setenv("TZ", net_zone, 1);
         }
     }
+    tzset();
 }
 
 static void __time_cfg(struct view_data_time_cfg *p_cfg, bool set_time)
@@ -231,6 +235,7 @@ int indicator_time_init(void)
     __g_data_mutex  =  xSemaphoreCreateMutex();
 
     memset(__g_time_model.net_zone, 0 , sizeof(__g_time_model.net_zone));
+    strncpy(__g_time_model.net_zone, DEFAULT_TIME_ZONE, sizeof(__g_time_model.net_zone) - 1);
 
     __time_cfg_restore();
 

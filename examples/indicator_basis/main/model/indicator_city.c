@@ -717,11 +717,10 @@ static void __indicator_http_task(void *p_arg)
 
     bool city_flag = false;
     bool ip_flag = false;
-    bool time_zone_flag = false;
 
     xSemaphoreTake(__g_http_com_sem, portMAX_DELAY);
 
-    ESP_LOGI(TAG, "start Get city and time zone");
+    ESP_LOGI(TAG, "start Get city");
 
     while(1) {
 
@@ -747,25 +746,9 @@ static void __indicator_http_task(void *p_arg)
                 ip_flag= true;
             }
         }
-        if(  net_flag && ip_flag && !time_zone_flag) {
-            ESP_LOGI(TAG, "Get time zone...");
-            err =  __time_zone_get(__g_city_model.ip); 
-            if( err == 0) {
-                char zone_str[32];
-                float zone = __g_city_model.local_utc_offset / 3600.0;
-
-                if( zone >= 0) {
-                    snprintf(zone_str, sizeof(zone_str) - 1, "UTC-%.1f", zone);
-                } else {
-                    snprintf(zone_str, sizeof(zone_str) - 1, "UTC+%.1f", 0 - zone);
-                }
-                indicator_time_net_zone_set( zone_str );
-
-                time_zone_flag = true;
-            }
-        }
-
-        if( city_flag  && time_zone_flag) {
+        // The time zone is fixed (DEFAULT_TIME_ZONE in indicator_time.c). The timeapi.io
+        // lookup is not used: its TLS connection fails, which left the clock on UTC.
+        if( city_flag ) {
             break;
         }
 
