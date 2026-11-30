@@ -7,6 +7,7 @@
 #define WBGT_BEEP_CFG_STORAGE   "wbgt-beep"
 #define WBGT_CHECK_PERIOD_SEC   (10)
 #define WBGT_DATA_TIMEOUT_SEC   (30)  // これより古い測定値は使わない(通常は約3秒おきに届く)
+#define WBGT_OUTDOOR_TIMEOUT_SEC (1800) // 屋外の値を最後に取得してから使う時間(通常は10分おきに取得する)
 #define WBGT_DATA_FROZEN_SEC    (60)  // 気温も湿度も全く変わらなければ、測定できていないとみなす
 
 struct wbgt_indoor_data
@@ -23,6 +24,9 @@ static const char *TAG = "wbgt-alert";
 static SemaphoreHandle_t        __g_wbgt_mutex;
 static struct wbgt_indoor_data  __g_indoor;
 static struct wbgt_beep_state   __g_indoor_beep;
+static struct wbgt_result       __g_outdoor;
+static int64_t                  __g_outdoor_time;       // 取得した時刻(起動からの秒) 0は未取得
+static struct wbgt_beep_state   __g_outdoor_beep;
 static bool                     __g_wbgt_beep_enable = true;
 static esp_timer_handle_t       __g_wbgt_timer;
 
@@ -54,22 +58,32 @@ static struct wbgt_result __indoor_result_get(int64_t now)
 static void __wbgt_update(TickType_t post_wait)
 {
     static enum wbgt_level last_level = WBGT_LEVEL_UNKNOWN;
-    struct view_data_wbgt data = { 0 }; // 屋外(out)はまだ取得していないので不明のまま
+    static enum wbgt_level last_out_level = WBGT_LEVEL_UNKNOWN;
+    struct view_data_wbgt data = { 0 };
     bool need_beep = false;
     bool level_changed = false;
 
     xSemaphoreTake(__g_wbgt_mutex, portMAX_DELAY);
     int64_t now = __now_sec_get();
     data.in = __indoor_result_get(now);
-    need_beep = indicator_wbgt_beep_check(&__g_indoor_beep, data.in.level, now);
-    if( last_level != data.in.level ) {
+    if( __g_outdoor_time != 0 && now - __g_outdoor_time <= WBGT_OUTDOOR_TIMEOUT_SEC ) {
+        data.out = __g_outdoor;
+    }
+    // 同時に上がっても1回だけ鳴らす。状態を更新するため、両方とも必ず呼ぶ
+    bool in_beep = indicator_wbgt_beep_check(&__g_indoor_beep, data.in.level, now);
+    bool out_beep = indicator_wbgt_beep_check(&__g_outdoor_beep, data.out.level, now);
+    need_beep = in_beep || out_beep;
+    if( last_level != data.in.level || last_out_level != data.out.level ) {
         last_level = data.in.level;
+        last_out_level = data.out.level;
         level_changed = true;
     }
     xSemaphoreGive(__g_wbgt_mutex);
 
     if( level_changed ) {
-        ESP_LOGI(TAG, "indoor level:%d, has_value:%d, value:%d", data.in.level, data.in.has_value, data.in.value);
+        ESP_LOGI(TAG, "indoor level:%d, has_value:%d, value:%d / outdoor level:%d, has_value:%d, value:%d",
+                 data.in.level, data.in.has_value, data.in.value,
+                 data.out.level, data.out.has_value, data.out.value);
     }
     if( need_beep && __g_wbgt_beep_enable ) {
         indicator_sensor_alert_beep();
@@ -108,6 +122,22 @@ void indicator_wbgt_alert_humidity_set(float humidity)
     __indoor_value_set(&__g_indoor.humidity, &__g_indoor.humidity_time, humidity);
     xSemaphoreGive(__g_wbgt_mutex);
     __wbgt_update(portMAX_DELAY);
+}
+
+void indicator_wbgt_alert_outdoor_set(struct wbgt_result result)
+{
+    xSemaphoreTake(__g_wbgt_mutex, portMAX_DELAY);
+    __g_outdoor = result;
+    __g_outdoor_time = __now_sec_get();
+    xSemaphoreGive(__g_wbgt_mutex);
+    __wbgt_update(0); // 送れなくてもタイマーで送るので待たない
+}
+
+void indicator_wbgt_alert_outdoor_clear(void)
+{
+    xSemaphoreTake(__g_wbgt_mutex, portMAX_DELAY);
+    __g_outdoor_time = 0;
+    xSemaphoreGive(__g_wbgt_mutex);
 }
 
 static void __wbgt_beep_cfg_restore(void)

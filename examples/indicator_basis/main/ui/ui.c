@@ -935,6 +935,16 @@ void ui_screen_sensor_screen_init(void)
       lv_obj_set_style_text_font(ui_humidity_unit_2, &ui_font_font0, LV_PART_MAIN | LV_STATE_DEFAULT);
       ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+      // Open-Meteoのデータを使うときに必要な出典の表示
+      lv_obj_t *ui_weather_credit = lv_label_create(ui_screen_sensor);
+      lv_obj_set_width(ui_weather_credit, LV_SIZE_CONTENT);  /// 1
+      lv_obj_set_height(ui_weather_credit, LV_SIZE_CONTENT); /// 1
+      lv_obj_set_x(ui_weather_credit, 0);
+      lv_obj_set_y(ui_weather_credit, -60);
+      lv_obj_set_align(ui_weather_credit, LV_ALIGN_BOTTOM_MID);
+      lv_label_set_text(ui_weather_credit, "Out: estimated from Open-Meteo.com data (CC BY 4.0)");
+      lv_obj_set_style_text_font(ui_weather_credit, &lv_font_montserrat_14, LV_PART_MAIN | LV_STATE_DEFAULT);
+
       ui_scrolldots2 = lv_obj_create(ui_screen_sensor);
       lv_obj_set_width(ui_scrolldots2, 100);
       lv_obj_set_height(ui_scrolldots2, 20);

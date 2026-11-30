@@ -4,6 +4,10 @@
 #include "esp_http_client.h"
 #include "cJSON.h"
 #include "indicator_time.h"
+#include "indicator_weather.h"
+#include "indicator_wbgt_alert.h"
+#include "esp_wifi.h"
+#include "esp_timer.h"
 
 #include "lwip/err.h"
 #include "lwip/sockets.h"
@@ -24,6 +28,10 @@
 
 #define DISPLAY_CFG_STORAGE  "city"
 
+#define WEATHER_PERIOD_SEC   (600)
+#define RETRY_MIN_SEC        (10)   // 失敗したら間隔を倍に延ばしながら再試行する
+#define RETRY_MAX_SEC        (600)
+
 
 struct indicator_city
 {
@@ -32,6 +40,8 @@ struct indicator_city
     char city[32];
     char timezone[64];
     int  local_utc_offset;
+    float lat;
+    float lon;
     // char country[32];
 
 };
@@ -44,12 +54,21 @@ static SemaphoreHandle_t   __g_http_com_sem;
 
 static bool net_flag = false;
 
+// WiFiが切れるたびに増える。つなぎ直す前に始めた取得の結果を使わないための番号
+static uint32_t           __g_net_gen = 0;
+static SemaphoreHandle_t  __g_net_gen_mutex;
+
 static char local_response_buffer[MAX_HTTP_OUTPUT_BUFFER] = {0};
 
 static int __city_data_prase(const char *p_str)
 {
     //prase
     int ret = 0;
+
+    // 緯度と経度がないと屋外の気象データを取得できない
+    if( !weather_location_parse(p_str, &__g_city_model.lat, &__g_city_model.lon) ) {
+        return -3;
+    }
 
     cJSON *root = NULL;
     cJSON* cjson_item = NULL;
@@ -293,6 +312,7 @@ static int __city_get(void)
         }
 
     }
+    return -1;
 }
 
 #endif
@@ -711,51 +731,111 @@ static int __time_zone_get(char *ip)
 }
 #endif
 
+static int64_t __now_sec_get(void)
+{
+    return esp_timer_get_time() / 1000000LL;
+}
+
+static uint32_t __net_gen_get(void)
+{
+    xSemaphoreTake(__g_net_gen_mutex, portMAX_DELAY);
+    uint32_t gen = __g_net_gen;
+    xSemaphoreGive(__g_net_gen_mutex);
+    return gen;
+}
+
+static int __retry_next(int retry_sec)
+{
+    return (retry_sec * 2 > RETRY_MAX_SEC) ? RETRY_MAX_SEC : retry_sec * 2;
+}
+
+static void __city_name_post(const char *p_name)
+{
+    char city[sizeof(__g_city_model.city)] = { 0 };
+    strncpy(city, p_name, sizeof(city) - 1);
+    esp_event_post_to(view_event_handle, VIEW_EVENT_BASE, VIEW_EVENT_CITY, city, sizeof(city), portMAX_DELAY);
+}
+
+// 地域を調べ、その地域の屋外の気象データを定期的に取得する
 static void __indicator_http_task(void *p_arg)
 {
-    int err = -1;
-
+    uint32_t gen = __net_gen_get();
     bool city_flag = false;
-    bool ip_flag = false;
-
-    xSemaphoreTake(__g_http_com_sem, portMAX_DELAY);
-
-    ESP_LOGI(TAG, "start Get city");
+    int retry_sec = RETRY_MIN_SEC;
+    int64_t next_time = 0;
+    int64_t city_time = -RETRY_MIN_SEC; // 最後に地域を調べた時刻
 
     while(1) {
+        xSemaphoreTake(__g_http_com_sem, pdMS_TO_TICKS(1000));
 
-        if( net_flag  && !city_flag) {
-            
-            err = __city_get();
-            if( err == 0) {
-                ESP_LOGI(TAG, "Get succesfully");
-                ESP_LOGI(TAG, "ip       : %s", __g_city_model.ip);
-                ESP_LOGI(TAG, "city     : %s", __g_city_model.city);
-                ESP_LOGI(TAG, "timezone : %s", __g_city_model.timezone);
-                city_flag = true;
-                ip_flag= true;
-                esp_event_post_to(view_event_handle, VIEW_EVENT_BASE, VIEW_EVENT_CITY, &__g_city_model.city, sizeof(__g_city_model.city), portMAX_DELAY);
+        if( gen != __net_gen_get() ) {
+            // WiFiが切れた。場所が変わったかもしれないので、地域から調べ直す
+            gen = __net_gen_get();
+            if( city_flag ) {
+                __city_name_post(" -- ");
             }
+            city_flag = false;
+            retry_sec = RETRY_MIN_SEC;
+            next_time = city_time + RETRY_MIN_SEC; // 何度も切れるときに続けて調べない
         }
 
-        if( net_flag && !ip_flag ) {
-            ESP_LOGI(TAG, "Get ip...");
-            err = __ip_get(__g_city_model.ip, sizeof(__g_city_model.ip));
-            if( err ==0 ) {
-                ESP_LOGI(TAG, "ip: %s", __g_city_model.ip);
-                ip_flag= true;
+        if( !net_flag || __now_sec_get() < next_time ) {
+            continue;
+        }
+
+        if( !city_flag ) {
+            ESP_LOGI(TAG, "start Get city");
+            city_time = __now_sec_get();
+            memset(&__g_city_model, 0, sizeof(__g_city_model));
+            int err = __city_get();
+            if( gen != __net_gen_get() ) {
+                continue;
             }
-        }
-        // The time zone is fixed (DEFAULT_TIME_ZONE in indicator_time.c). The timeapi.io
-        // lookup is not used: its TLS connection fails, which left the clock on UTC.
-        if( city_flag ) {
-            break;
+            if( err != 0 ) {
+                ESP_LOGE(TAG, "Get city failed:%d, retry after %ds", err, retry_sec);
+                next_time = __now_sec_get() + retry_sec;
+                retry_sec = __retry_next(retry_sec);
+                continue;
+            }
+            ESP_LOGI(TAG, "Get succesfully");
+            ESP_LOGI(TAG, "city     : %s", __g_city_model.city);
+            ESP_LOGI(TAG, "timezone : %s", __g_city_model.timezone);
+            city_flag = true;
+            retry_sec = RETRY_MIN_SEC;
+            __city_name_post(__g_city_model.city);
         }
 
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        
+        struct weather_data weather;
+        if( indicator_weather_get(__g_city_model.lat, __g_city_model.lon, &weather) != 0 ) {
+            ESP_LOGE(TAG, "Get weather failed, retry after %ds", retry_sec);
+            next_time = __now_sec_get() + retry_sec;
+            retry_sec = __retry_next(retry_sec);
+            continue;
+        }
+
+        struct wbgt_result wbgt = indicator_wbgt_outdoor(weather.temp, weather.humidity, weather.solar, weather.wind);
+        ESP_LOGI(TAG, "weather temp:%.1f, humidity:%.0f, solar:%.0f, wind:%.1f, wbgt:%d",
+                 weather.temp, weather.humidity, weather.solar, weather.wind, wbgt.value);
+
+        // 取得中にWiFiが切れていたら使わない
+        xSemaphoreTake(__g_net_gen_mutex, portMAX_DELAY);
+        if( gen == __g_net_gen ) {
+            indicator_wbgt_alert_outdoor_set(wbgt);
+        }
+        xSemaphoreGive(__g_net_gen_mutex);
+
+        retry_sec = RETRY_MIN_SEC;
+        next_time = __now_sec_get() + WEATHER_PERIOD_SEC;
     }
-    vTaskDelete(NULL);
+}
+
+static void __wifi_disconnected_handler(void* arg, esp_event_base_t base, int32_t id, void* event_data)
+{
+    xSemaphoreTake(__g_net_gen_mutex, portMAX_DELAY);
+    __g_net_gen++;
+    indicator_wbgt_alert_outdoor_clear();
+    xSemaphoreGive(__g_net_gen_mutex);
+    xSemaphoreGive(__g_http_com_sem);
 }
 
 static void __view_event_handler(void* handler_args, esp_event_base_t base, int32_t id, void* event_data)
@@ -781,8 +861,14 @@ static void __view_event_handler(void* handler_args, esp_event_base_t base, int3
 int indicator_city_init(void)
 {
     __g_http_com_sem = xSemaphoreCreateBinary();
-    
-    xTaskCreate(&__indicator_http_task, "__indicator_http_task", 1024 * 5, NULL, 10, NULL);
+    __g_net_gen_mutex = xSemaphoreCreateMutex();
+
+    // 再接続中はVIEW_EVENT_WIFI_STが届かないことがあるので、切断を直接受け取る
+    ESP_ERROR_CHECK(esp_event_handler_instance_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED,
+                                                        __wifi_disconnected_handler, NULL, NULL));
+
+    // TLS通信のため、スタックを大きくしている
+    xTaskCreate(&__indicator_http_task, "__indicator_http_task", 1024 * 10, NULL, 10, NULL);
 
     ESP_ERROR_CHECK(esp_event_handler_instance_register_with(view_event_handle, 
                                                         VIEW_EVENT_BASE, VIEW_EVENT_WIFI_ST, 

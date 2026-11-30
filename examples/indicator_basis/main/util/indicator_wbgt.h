@@ -27,6 +27,10 @@ struct wbgt_result {
 // temp: 気温(℃), humidity: 相対湿度(%)
 struct wbgt_result indicator_wbgt_indoor(float temp, float humidity);
 
+// 屋外のWBGTを、環境省も使っている推定式で求める。値は四捨五入する。
+// temp: 気温(℃), humidity: 相対湿度(%), solar: 全天日射量(W/m2), wind: 風速(m/s)
+struct wbgt_result indicator_wbgt_outdoor(float temp, float humidity, float solar, float wind);
+
 // ビープを鳴らすかどうかの状態。0で初期化して使う
 struct wbgt_beep_state {
     int     beeped_level; // 最後に鳴らした区分 (厳重警戒未満は0)

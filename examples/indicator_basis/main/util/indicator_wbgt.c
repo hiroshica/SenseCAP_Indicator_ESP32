@@ -80,6 +80,26 @@ struct wbgt_result indicator_wbgt_indoor(float temp, float humidity)
     return result;
 }
 
+struct wbgt_result indicator_wbgt_outdoor(float temp, float humidity, float solar, float wind)
+{
+    struct wbgt_result result = { WBGT_LEVEL_UNKNOWN, false, 0 };
+
+    // 範囲外の値は使わない。NaNもここで除く
+    if( !(temp >= -60.0f && temp <= 60.0f && humidity >= 0.0f && humidity <= 100.0f &&
+          solar >= 0.0f && solar <= 1500.0f && wind >= 0.0f && wind <= 100.0f) ) {
+        return result;
+    }
+
+    float sr = solar / 1000.0f; // 式ではkW/m2
+    float wbgt = 0.735f * temp + 0.0374f * humidity + 0.00292f * temp * humidity
+                 + 7.619f * sr - 4.557f * sr * sr - 0.0572f * wind - 4.064f;
+
+    result.value = (int)floorf(wbgt + 0.5f);
+    result.has_value = true;
+    result.level = __wbgt_level_get(result.value);
+    return result;
+}
+
 #define BEEP_REARM_SEC  (600)
 
 bool indicator_wbgt_beep_check(struct wbgt_beep_state *p_state, enum wbgt_level level, int64_t now_sec)
