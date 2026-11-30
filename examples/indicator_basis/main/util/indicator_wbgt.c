@@ -79,3 +79,31 @@ struct wbgt_result indicator_wbgt_indoor(float temp, float humidity)
     result.level = __wbgt_level_get(result.value);
     return result;
 }
+
+#define BEEP_REARM_SEC  (600)
+
+bool indicator_wbgt_beep_check(struct wbgt_beep_state *p_state, enum wbgt_level level, int64_t now_sec)
+{
+    if( level == WBGT_LEVEL_UNKNOWN ) {
+        p_state->lower_since = 0; // 不明な間は、下がった時間に数えない
+        return false;
+    }
+
+    int current = (level >= WBGT_LEVEL_SEVERE) ? (int)level : 0;
+
+    if( current > p_state->beeped_level ) {
+        p_state->beeped_level = current;
+        p_state->lower_since = 0;
+        return true;
+    }
+
+    if( current == p_state->beeped_level ) {
+        p_state->lower_since = 0;
+    } else if( p_state->lower_since == 0 ) {
+        p_state->lower_since = now_sec;
+    } else if( now_sec - p_state->lower_since >= BEEP_REARM_SEC ) {
+        p_state->beeped_level = current;
+        p_state->lower_since = 0;
+    }
+    return false;
+}

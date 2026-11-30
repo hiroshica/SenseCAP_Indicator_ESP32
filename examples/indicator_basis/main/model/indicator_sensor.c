@@ -1,4 +1,5 @@
 #include "indicator_sensor.h"
+#include "indicator_wbgt_alert.h"
 #include "driver/uart.h"
 #include "cobs.h"
 #include "esp_timer.h"
@@ -646,7 +647,7 @@ static void __sensor_history_data_check(time_t now)
 }
 
 // 長さ(ms)を付けて送る。RP2040側が長さの指定に対応している必要がある
-static void __alert_beep(void)
+void indicator_sensor_alert_beep(void)
 {
     uint32_t beep_ms = PA_ALERT_BEEP_MS;
     __cmd_send(PKT_TYPE_CMD_BEEP_ON, &beep_ms, sizeof(beep_ms));
@@ -721,7 +722,7 @@ static void __atmosphere_info_update(void)
         ESP_LOGI(TAG, "atmosphere alert:%d, value:%.1f", info.alert, info.value);
         // 赤表示に変わった時に1回だけ鳴らす
         if( info.alert && __g_beep_enable ) {
-            __alert_beep();
+            indicator_sensor_alert_beep();
         }
     }
     esp_event_post_to(view_event_handle, VIEW_EVENT_BASE, VIEW_EVENT_ATMOSPHERE_INFO, &info, sizeof(info), portMAX_DELAY);
@@ -1065,6 +1066,7 @@ static int __data_parse_handle(uint8_t *p_data, ssize_t len)
             data.sensor_type = SENSOR_DATA_TEMP;
             memcpy(&data.vaule, &p_data[1], sizeof(data.vaule));
             __sensor_present_data_update(&__g_sensor_present_data.temp, data.vaule);
+            indicator_wbgt_alert_temp_set(data.vaule);
 
             esp_event_post_to(view_event_handle, VIEW_EVENT_BASE, VIEW_EVENT_SENSOR_DATA, \
                            &data, sizeof(struct view_data_sensor_data ), portMAX_DELAY);
@@ -1080,6 +1082,7 @@ static int __data_parse_handle(uint8_t *p_data, ssize_t len)
             data.sensor_type = SENSOR_DATA_HUMIDITY;
             memcpy(&data.vaule, &p_data[1], sizeof(data.vaule));
             __sensor_present_data_update(&__g_sensor_present_data.humidity, data.vaule);
+            indicator_wbgt_alert_humidity_set(data.vaule);
 
             esp_event_post_to(view_event_handle, VIEW_EVENT_BASE, VIEW_EVENT_SENSOR_DATA, \
                            &data, sizeof(struct view_data_sensor_data ), portMAX_DELAY);
@@ -1235,7 +1238,7 @@ static void __beep_cfg_apply(bool enable)
 {
     __g_beep_enable = enable;
     if( enable ) {
-        __alert_beep(); // Onにした時に音を確認できるよう試しに鳴らす
+        indicator_sensor_alert_beep(); // Onにした時に音を確認できるよう試しに鳴らす
     }
     esp_err_t ret = indicator_storage_write(BEEP_CFG_STORAGE, (void *)&enable, sizeof(enable));
     ESP_LOGI(TAG, "beep cfg:%d, save ret:%d", enable, ret);
@@ -1527,6 +1530,7 @@ int indicator_sensor_init(void)
     esp_event_post_to(view_event_handle, VIEW_EVENT_BASE, VIEW_EVENT_BEEP_CFG, &__g_beep_enable, sizeof(__g_beep_enable), portMAX_DELAY);
 
     __sensor_history_data_update_init();
+    indicator_wbgt_alert_init();
 
     xTaskCreate(esp32_rp2040_comm_task, "esp32_rp2040_comm_task", ESP32_RP2040_COMM_TASK_STACK_SIZE, NULL, 2, NULL);
 

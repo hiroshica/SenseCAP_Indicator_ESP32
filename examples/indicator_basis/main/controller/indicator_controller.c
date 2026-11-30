@@ -285,6 +285,12 @@ static void __beep_cfg_event_cb(lv_event_t *e)
     esp_event_post_to(view_event_handle, VIEW_EVENT_BASE, VIEW_EVENT_BEEP_CFG_APPLY, &enable, sizeof(enable), portMAX_DELAY);
 }
 
+static void __wbgt_beep_cfg_event_cb(lv_event_t *e)
+{
+    bool enable = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+    esp_event_post_to(view_event_handle, VIEW_EVENT_BASE, VIEW_EVENT_WBGT_BEEP_CFG_APPLY, &enable, sizeof(enable), portMAX_DELAY);
+}
+
 /**********************  sensor chart **********************/
 
 static void ui_event_sensor_co2_chart(lv_event_t *e)
@@ -360,6 +366,7 @@ int indicator_controller_init(void)
     __time_cfg_envent_init();
     __display_cfg_event_init();
     lv_obj_add_event_cb(ui_setting_beep_cfg, __beep_cfg_event_cb, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_add_event_cb(ui_setting_wbgt_beep_cfg, __wbgt_beep_cfg_event_cb, LV_EVENT_VALUE_CHANGED, NULL);
     __sensor_chart_event_init();
 
     return 0;

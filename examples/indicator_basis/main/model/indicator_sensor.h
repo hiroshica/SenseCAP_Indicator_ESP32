@@ -12,6 +12,9 @@ extern "C" {
 
 int indicator_sensor_init(void);
 
+// 警告用の短いビープを鳴らすよう、RP2040に送る
+void indicator_sensor_alert_beep(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -2,6 +2,7 @@
 #define INDICATOR_WBGT_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -25,6 +26,17 @@ struct wbgt_result {
 // 日射のない室内のWBGTを推定する。屋外、日なた、熱源の近くでは使えない。
 // temp: 気温(℃), humidity: 相対湿度(%)
 struct wbgt_result indicator_wbgt_indoor(float temp, float humidity);
+
+// ビープを鳴らすかどうかの状態。0で初期化して使う
+struct wbgt_beep_state {
+    int     beeped_level; // 最後に鳴らした区分 (厳重警戒未満は0)
+    int64_t lower_since;  // その区分より下がった時刻(秒) 0は下がっていない
+};
+
+// 厳重警戒以上の、より高い区分に上がったときにtrueを返す。
+// 境目の値で何度も鳴らないように、区分が下がって10分続くまで同じ区分では鳴らさない。
+// now_sec: 起動からの経過時間(秒) 1以上
+bool indicator_wbgt_beep_check(struct wbgt_beep_state *p_state, enum wbgt_level level, int64_t now_sec);
 
 #ifdef __cplusplus
 }

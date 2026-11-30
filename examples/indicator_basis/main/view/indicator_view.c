@@ -814,6 +814,72 @@ void wifi_list_event_init(void)
 
 /***********************************************************************************************************/
 
+static void __wbgt_value_text(char *p_buf, size_t len, const char *p_name, const struct wbgt_result *p_result)
+{
+    if( p_result->has_value ) {
+        snprintf(p_buf, len, "%s %d", p_name, p_result->value);
+    } else if( p_result->level == WBGT_LEVEL_CAUTION ) {
+        snprintf(p_buf, len, "%s <25", p_name); // 図の範囲より涼しい
+    } else {
+        snprintf(p_buf, len, "%s --", p_name);
+    }
+}
+
+static void __wbgt_display_update(const struct view_data_wbgt *p_data)
+{
+    char data_buf[32];
+    lv_obj_t *infobars[] = { ui_wbgt_infobar1, ui_wbgt_infobar2, ui_wbgt_infobar3 };
+
+    // 区分が高い方を警告に使う。同じなら数値が大きい方
+    bool use_out = p_data->out.level > p_data->in.level ||
+                   (p_data->out.level == p_data->in.level && p_data->out.has_value &&
+                    p_data->in.has_value && p_data->out.value > p_data->in.value);
+    const struct wbgt_result *p_high = use_out ? &p_data->out : &p_data->in;
+
+    // 25未満と不明のときは区分を出さない。「安全」とは表示しない
+    const char *p_level = "";
+    lv_color_t color = lv_color_hex(0x4A5560);
+    switch (p_high->level)
+    {
+        case WBGT_LEVEL_WARNING:
+            p_level = "WARNING";
+            color = lv_color_hex(0xC08A00);
+            break;
+        case WBGT_LEVEL_SEVERE:
+            p_level = "SEVERE";
+            color = lv_color_hex(0xD9480F);
+            break;
+        case WBGT_LEVEL_DANGER:
+            p_level = "DANGER";
+            color = lv_color_hex(0xB00020);
+            break;
+        default:
+            break;
+    }
+
+    __wbgt_value_text(data_buf, sizeof(data_buf), "In", &p_data->in);
+    lv_label_set_text(ui_wbgt_in, data_buf);
+    __wbgt_value_text(data_buf, sizeof(data_buf), "Out", &p_data->out);
+    lv_label_set_text(ui_wbgt_out, data_buf);
+    lv_label_set_text(ui_wbgt_level, p_level);
+    lv_obj_set_style_bg_color(ui_wbgt, color, LV_PART_MAIN | LV_STATE_DEFAULT);
+
+    const char *p_name = use_out ? "Out" : "In";
+    if( p_high->has_value ) {
+        snprintf(data_buf, sizeof(data_buf), "WBGT %s %d %s", p_name, p_high->value, p_level);
+    } else {
+        snprintf(data_buf, sizeof(data_buf), "WBGT %s %s", p_name, p_level);
+    }
+    for( int i = 0; i < sizeof(infobars) / sizeof(infobars[0]); i++ ) {
+        if( p_high->level >= WBGT_LEVEL_SEVERE ) {
+            lv_label_set_text(infobars[i], data_buf);
+            lv_obj_clear_flag(infobars[i], LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(infobars[i], LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+}
+
 static void __view_event_handler(void* handler_args, esp_event_base_t base, int32_t id, void* event_data)
 {
     lv_port_sem_take();
@@ -1185,6 +1251,19 @@ static void __view_event_handler(void* handler_args, esp_event_base_t base, int3
             } else {
                 lv_obj_clear_state(ui_setting_beep_cfg, LV_STATE_CHECKED);
             }
+            break;
+        }
+        case VIEW_EVENT_WBGT_BEEP_CFG: {
+            bool *p_enable = (bool *)event_data;
+            if( *p_enable ) {
+                lv_obj_add_state(ui_setting_wbgt_beep_cfg, LV_STATE_CHECKED);
+            } else {
+                lv_obj_clear_state(ui_setting_wbgt_beep_cfg, LV_STATE_CHECKED);
+            }
+            break;
+        }
+        case VIEW_EVENT_WBGT: {
+            __wbgt_display_update((struct view_data_wbgt *)event_data);
             break;
         }
         case VIEW_EVENT_ATMOSPHERE_INFO: {
