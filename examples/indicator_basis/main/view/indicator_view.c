@@ -1,3 +1,4 @@
+#include <math.h>
 #include "indicator_view.h"
 #include "indicator_wifi.h"
 
@@ -1133,13 +1134,21 @@ static void __view_event_handler(void* handler_args, esp_event_base_t base, int3
                     break;
                 }           
                 case SENSOR_DATA_TEMP: {
-                    snprintf(data_buf, sizeof(data_buf), "%.1f", p_data->vaule);
+                    if( isnan(p_data->vaule) ) {
+                        snprintf(data_buf, sizeof(data_buf), "N/A"); // 測定失敗
+                    } else {
+                        snprintf(data_buf, sizeof(data_buf), "%.1f", p_data->vaule);
+                    }
                     ESP_LOGI(TAG, "update temp:%s", data_buf);
                     lv_label_set_text(ui_temp_data_2, data_buf);
                     break;
                 }
                 case SENSOR_DATA_HUMIDITY: {
-                    snprintf(data_buf, sizeof(data_buf), "%d",(int) p_data->vaule);
+                    if( isnan(p_data->vaule) ) {
+                        snprintf(data_buf, sizeof(data_buf), "N/A"); // 測定失敗
+                    } else {
+                        snprintf(data_buf, sizeof(data_buf), "%d",(int) p_data->vaule);
+                    }
                     ESP_LOGI(TAG, "update humidity:%s", data_buf);
                     lv_label_set_text(ui_humidity_data_2, data_buf);
                     break;

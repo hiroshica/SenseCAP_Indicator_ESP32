@@ -1,5 +1,6 @@
 #include "indicator_sensor.h"
 #include "indicator_wbgt_alert.h"
+#include <math.h>
 #include "driver/uart.h"
 #include "cobs.h"
 #include "esp_timer.h"
@@ -1065,8 +1066,11 @@ static int __data_parse_handle(uint8_t *p_data, ssize_t len)
     
             data.sensor_type = SENSOR_DATA_TEMP;
             memcpy(&data.vaule, &p_data[1], sizeof(data.vaule));
-            __sensor_present_data_update(&__g_sensor_present_data.temp, data.vaule);
-            indicator_wbgt_alert_temp_set(data.vaule);
+            // 測定失敗(NaN)は履歴にもWBGTにも使わない。続けばWBGTは不明になる
+            if( !isnan(data.vaule) ) {
+                __sensor_present_data_update(&__g_sensor_present_data.temp, data.vaule);
+                indicator_wbgt_alert_temp_set(data.vaule);
+            }
 
             esp_event_post_to(view_event_handle, VIEW_EVENT_BASE, VIEW_EVENT_SENSOR_DATA, \
                            &data, sizeof(struct view_data_sensor_data ), portMAX_DELAY);
@@ -1081,8 +1085,11 @@ static int __data_parse_handle(uint8_t *p_data, ssize_t len)
         
             data.sensor_type = SENSOR_DATA_HUMIDITY;
             memcpy(&data.vaule, &p_data[1], sizeof(data.vaule));
-            __sensor_present_data_update(&__g_sensor_present_data.humidity, data.vaule);
-            indicator_wbgt_alert_humidity_set(data.vaule);
+            // 測定失敗(NaN)は履歴にもWBGTにも使わない。続けばWBGTは不明になる
+            if( !isnan(data.vaule) ) {
+                __sensor_present_data_update(&__g_sensor_present_data.humidity, data.vaule);
+                indicator_wbgt_alert_humidity_set(data.vaule);
+            }
 
             esp_event_post_to(view_event_handle, VIEW_EVENT_BASE, VIEW_EVENT_SENSOR_DATA, \
                            &data, sizeof(struct view_data_sensor_data ), portMAX_DELAY);
