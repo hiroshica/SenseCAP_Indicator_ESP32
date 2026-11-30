@@ -543,7 +543,10 @@ static void __sensor_history_data_day_insert_pa(struct sensor_data_average p_dat
     if( p_cur->per_hour_cnt >=1) {
         p_data_day[DAY_MAX-1].valid = true;
         p_data_day[DAY_MAX-1].data = p_cur->average;
-        __g_pa_last_record = p_cur->average;
+        // 測定失敗時の値(898989)が平均に混ざった記録は表示に使わない
+        if( p_cur->average >= PA_VALID_MIN && p_cur->average <= PA_VALID_MAX ) {
+            __g_pa_last_record = p_cur->average;
+        }
 
         //clear present data 
         p_cur->per_hour_cnt = 0;
