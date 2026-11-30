@@ -20,6 +20,8 @@ void indicator_wbgt_alert_outdoor_set(struct wbgt_result result);
 // 屋外のWBGTを不明にする。画面には次の更新(10秒以内)で反映される。
 // スタックの小さいイベントタスクから呼ぶので、ここでは画面を更新しない
 void indicator_wbgt_alert_outdoor_clear(void);
+// 今使っている屋外のWBGT。古いときは不明を返す
+struct wbgt_result indicator_wbgt_alert_outdoor_get(void);
 
 #ifdef __cplusplus
 }

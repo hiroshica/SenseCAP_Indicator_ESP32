@@ -103,6 +103,8 @@ lv_obj_t *ui_wbgt_title;
 lv_obj_t *ui_wbgt_in;
 lv_obj_t *ui_wbgt_out;
 lv_obj_t *ui_wbgt_level;
+lv_obj_t *ui_wbgt_chart_select;
+lv_obj_t *ui_wbgt_chart_switch;
 lv_obj_t *ui_scrolldots3;
 lv_obj_t *ui_scrolldots31;
 lv_obj_t *ui_scrolldots32;
@@ -774,7 +776,8 @@ void ui_screen_sensor_screen_init(void)
       lv_obj_set_x(ui_wbgt, 148);
       lv_obj_set_y(ui_wbgt, -70);
       lv_obj_set_align(ui_wbgt, LV_ALIGN_CENTER);
-      lv_obj_clear_flag(ui_wbgt, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE); /// Flags
+      lv_obj_add_flag(ui_wbgt, LV_OBJ_FLAG_SCROLL_ON_FOCUS); /// Flags
+      lv_obj_clear_flag(ui_wbgt, LV_OBJ_FLAG_SCROLLABLE);    /// Flags
       lv_obj_set_style_bg_color(ui_wbgt, lv_color_hex(0x4A5560), LV_PART_MAIN | LV_STATE_DEFAULT);
       lv_obj_set_style_bg_opa(ui_wbgt, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
 
@@ -1761,6 +1764,38 @@ void ui_screen_sensor_chart_screen_init()
       lv_obj_set_align(ui_sensor_data_title, LV_ALIGN_TOP_MID);
       lv_label_set_text(ui_sensor_data_title, "Temp"); // modify
       lv_obj_set_style_text_font(ui_sensor_data_title, &ui_font_font1, LV_PART_MAIN | LV_STATE_DEFAULT);
+
+      // WBGTの室内(In)と屋外(Out)の切り替え。WBGTのグラフを開いたときだけ表示する
+      ui_wbgt_chart_select = lv_obj_create(ui_screen_sensor_chart);
+      lv_obj_remove_style_all(ui_wbgt_chart_select);
+      lv_obj_set_width(ui_wbgt_chart_select, 130);
+      lv_obj_set_height(ui_wbgt_chart_select, 34);
+      lv_obj_set_x(ui_wbgt_chart_select, 285);
+      lv_obj_set_y(ui_wbgt_chart_select, 38);
+      lv_obj_clear_flag(ui_wbgt_chart_select, LV_OBJ_FLAG_SCROLLABLE); /// Flags
+      lv_obj_add_flag(ui_wbgt_chart_select, LV_OBJ_FLAG_HIDDEN);       /// Flags
+
+      lv_obj_t *ui_wbgt_chart_in = lv_label_create(ui_wbgt_chart_select);
+      lv_obj_set_align(ui_wbgt_chart_in, LV_ALIGN_LEFT_MID);
+      lv_label_set_text(ui_wbgt_chart_in, "In");
+      lv_obj_set_style_text_font(ui_wbgt_chart_in, &ui_font_font0, LV_PART_MAIN | LV_STATE_DEFAULT);
+
+      lv_obj_t *ui_wbgt_chart_out = lv_label_create(ui_wbgt_chart_select);
+      lv_obj_set_align(ui_wbgt_chart_out, LV_ALIGN_RIGHT_MID);
+      lv_label_set_text(ui_wbgt_chart_out, "Out");
+      lv_obj_set_style_text_font(ui_wbgt_chart_out, &ui_font_font0, LV_PART_MAIN | LV_STATE_DEFAULT);
+
+      // オン/オフではなく選択なので、どちら側でも同じ色にする
+      ui_wbgt_chart_switch = lv_switch_create(ui_wbgt_chart_select);
+      lv_obj_set_width(ui_wbgt_chart_switch, 50);
+      lv_obj_set_height(ui_wbgt_chart_switch, 25);
+      lv_obj_set_x(ui_wbgt_chart_switch, -8);
+      lv_obj_set_align(ui_wbgt_chart_switch, LV_ALIGN_CENTER);
+      lv_obj_set_ext_click_area(ui_wbgt_chart_switch, 15);
+      lv_obj_set_style_bg_color(ui_wbgt_chart_switch, lv_color_hex(0x4A5560), LV_PART_MAIN | LV_STATE_DEFAULT);
+      lv_obj_set_style_bg_opa(ui_wbgt_chart_switch, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
+      lv_obj_set_style_bg_color(ui_wbgt_chart_switch, lv_color_hex(0x4A5560), LV_PART_INDICATOR | LV_STATE_CHECKED);
+      lv_obj_set_style_bg_opa(ui_wbgt_chart_switch, 255, LV_PART_INDICATOR | LV_STATE_CHECKED);
 
       lv_obj_t *sensor_chat_panel = lv_obj_create(ui_screen_sensor_chart);
       lv_obj_set_align(sensor_chat_panel, LV_ALIGN_TOP_MID);

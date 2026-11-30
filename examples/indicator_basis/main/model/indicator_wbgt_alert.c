@@ -55,7 +55,19 @@ static struct wbgt_result __indoor_result_get(int64_t now)
     return indicator_wbgt_indoor(__g_indoor.temp, __g_indoor.humidity);
 }
 
-static void __wbgt_update(TickType_t post_wait)
+// __g_wbgt_mutexを取得した状態で呼ぶこと
+static struct wbgt_result __outdoor_result_get(int64_t now)
+{
+    struct wbgt_result result = { WBGT_LEVEL_UNKNOWN, false, 0 };
+
+    if( __g_outdoor_time == 0 || now - __g_outdoor_time > WBGT_OUTDOOR_TIMEOUT_SEC ) {
+        return result;
+    }
+    return __g_outdoor;
+}
+
+// 表示に使った室内のWBGTを返す
+static struct wbgt_result __wbgt_update(TickType_t post_wait)
 {
     static enum wbgt_level last_level = WBGT_LEVEL_UNKNOWN;
     static enum wbgt_level last_out_level = WBGT_LEVEL_UNKNOWN;
@@ -66,9 +78,7 @@ static void __wbgt_update(TickType_t post_wait)
     xSemaphoreTake(__g_wbgt_mutex, portMAX_DELAY);
     int64_t now = __now_sec_get();
     data.in = __indoor_result_get(now);
-    if( __g_outdoor_time != 0 && now - __g_outdoor_time <= WBGT_OUTDOOR_TIMEOUT_SEC ) {
-        data.out = __g_outdoor;
-    }
+    data.out = __outdoor_result_get(now);
     // 同時に上がっても1回だけ鳴らす。状態を更新するため、両方とも必ず呼ぶ
     bool in_beep = indicator_wbgt_beep_check(&__g_indoor_beep, data.in.level, now);
     bool out_beep = indicator_wbgt_beep_check(&__g_outdoor_beep, data.out.level, now);
@@ -89,6 +99,7 @@ static void __wbgt_update(TickType_t post_wait)
         indicator_sensor_alert_beep();
     }
     esp_event_post_to(view_event_handle, VIEW_EVENT_BASE, VIEW_EVENT_WBGT, &data, sizeof(data), post_wait);
+    return data.in;
 }
 
 // 測定値が届かなくなったときも表示を更新する
@@ -121,7 +132,12 @@ void indicator_wbgt_alert_humidity_set(float humidity)
     xSemaphoreTake(__g_wbgt_mutex, portMAX_DELAY);
     __indoor_value_set(&__g_indoor.humidity, &__g_indoor.humidity_time, humidity);
     xSemaphoreGive(__g_wbgt_mutex);
-    __wbgt_update(portMAX_DELAY);
+    struct wbgt_result result = __wbgt_update(portMAX_DELAY);
+
+    // 数値がないとき(不明、図の範囲外)は記録しない
+    if( result.has_value ) {
+        indicator_sensor_wbgt_in_record(result.value);
+    }
 }
 
 void indicator_wbgt_alert_outdoor_set(struct wbgt_result result)
@@ -138,6 +154,14 @@ void indicator_wbgt_alert_outdoor_clear(void)
     xSemaphoreTake(__g_wbgt_mutex, portMAX_DELAY);
     __g_outdoor_time = 0;
     xSemaphoreGive(__g_wbgt_mutex);
+}
+
+struct wbgt_result indicator_wbgt_alert_outdoor_get(void)
+{
+    xSemaphoreTake(__g_wbgt_mutex, portMAX_DELAY);
+    struct wbgt_result result = __outdoor_result_get(__now_sec_get());
+    xSemaphoreGive(__g_wbgt_mutex);
+    return result;
 }
 
 static void __wbgt_beep_cfg_restore(void)

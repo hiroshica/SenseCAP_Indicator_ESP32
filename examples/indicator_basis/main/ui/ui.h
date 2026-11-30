@@ -177,6 +177,8 @@ extern lv_obj_t *ui_wbgt;
 extern lv_obj_t *ui_wbgt_in;
 extern lv_obj_t *ui_wbgt_out;
 extern lv_obj_t *ui_wbgt_level;
+extern lv_obj_t *ui_wbgt_chart_select;
+extern lv_obj_t *ui_wbgt_chart_switch;
 
 LV_IMG_DECLARE( ui_img_wifi_disconet_png);   // assets/wifi_disconet.png
 LV_IMG_DECLARE( ui_img_location_png);   // assets/location.png

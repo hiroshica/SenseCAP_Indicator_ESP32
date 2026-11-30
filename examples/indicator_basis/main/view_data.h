@@ -103,6 +103,8 @@ enum sensor_data_type{
     SENSOR_DATA_TEMP,
     SENSOR_DATA_HUMIDITY,
     SENSOR_DATA_PA,
+    SENSOR_DATA_WBGT_IN,    // グラフだけで使う
+    SENSOR_DATA_WBGT_OUT,   // グラフだけで使う
 };
 
 struct view_data_sensor_data
@@ -205,6 +207,7 @@ enum {
     VIEW_EVENT_WBGT,                // struct view_data_wbgt
     VIEW_EVENT_WBGT_BEEP_CFG,       // bool  true: 鳴らす (保存値を画面に反映)
     VIEW_EVENT_WBGT_BEEP_CFG_APPLY, // bool  true: 鳴らす (画面での変更を保存)
+    VIEW_EVENT_SENSOR_WBGT_HISTORY, // bool  true: 屋外, false: 室内
 
     VIEW_EVENT_ALL,
 };

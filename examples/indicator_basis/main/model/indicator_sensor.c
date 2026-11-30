@@ -1,6 +1,7 @@
 #include "indicator_sensor.h"
 #include "indicator_wbgt_alert.h"
 #include <math.h>
+#include "esp_heap_caps.h"
 #include "driver/uart.h"
 #include "cobs.h"
 #include "esp_timer.h"
@@ -70,6 +71,19 @@ static int __cmd_send(uint8_t cmd, void *p_data, uint8_t len);
 static struct indicator_sensor_history_data  __g_sensor_history_data;
 static struct indicator_sensor_present_data  __g_sensor_present_data;
 
+// WBGTの履歴。NVSの容量が足りないので保存せず、PSRAMにだけ置く
+struct wbgt_history
+{
+    struct sensor_history_data in;
+    struct sensor_history_data out;
+};
+
+static struct wbgt_history         *__gp_wbgt_history;
+static struct sensor_present_data  __g_wbgt_in_present;
+static struct sensor_present_data  __g_wbgt_out_present;
+
+static void __sensor_present_data_update(struct sensor_present_data *p_data, float vaule);
+
 static esp_timer_handle_t   sensor_history_data_timer_handle;
 
 static QueueHandle_t updata_queue_handle = NULL;
@@ -122,6 +136,12 @@ static void __sensor_history_data_get( struct sensor_history_data  *p_history, s
             }
         }   
     }
+    // 記録が1つもないとき
+    if ( max < min) {
+        max=4;
+        min=0;
+    }
+
     p_data->day_max = max;
     p_data->day_min = min;
 
@@ -801,8 +821,19 @@ static void __check_atmosphere(int prev_mday)
     }
 #endif
 
+void indicator_sensor_wbgt_in_record(int value)
+{
+    __sensor_present_data_update(&__g_wbgt_in_present, (float)value);
+}
+
 static void __sensor_history_data_day_update(time_t now)
 {
+    // 屋外の値は10分おきにしか変わらないので、記録するときの値を使う
+    struct wbgt_result out = indicator_wbgt_alert_outdoor_get();
+    if( out.has_value ) {
+        __sensor_present_data_update(&__g_wbgt_out_present, (float)out.value);
+    }
+
     xSemaphoreTake(__g_data_mutex, portMAX_DELAY);
     
     __sensor_history_data_day_insert( __g_sensor_history_data.temp.data_day, &__g_sensor_present_data.temp, now);
@@ -814,6 +845,9 @@ static void __sensor_history_data_day_update(time_t now)
     __sensor_history_data_day_insert( __g_sensor_history_data.tvoc.data_day, &__g_sensor_present_data.tvoc, now);
 
     __sensor_history_data_day_insert_pa( __g_sensor_history_data.pa.data_day, &__g_sensor_present_data.pa, now);
+
+    __sensor_history_data_day_insert( __gp_wbgt_history->in.data_day, &__g_wbgt_in_present, now);
+    __sensor_history_data_day_insert( __gp_wbgt_history->out.data_day, &__g_wbgt_out_present, now);
 
     xSemaphoreGive(__g_data_mutex);
     __sensor_history_data_save();
@@ -832,6 +866,9 @@ static void __sensor_history_data_week_update(time_t now)
     __sensor_history_data_week_insert(__g_sensor_history_data.tvoc.data_week, &__g_sensor_present_data.tvoc, now);
 
     __sensor_history_data_week_insert_pa(__g_sensor_history_data.pa.data_week, &__g_sensor_present_data.pa, now);
+
+    __sensor_history_data_week_insert(__gp_wbgt_history->in.data_week, &__g_wbgt_in_present, now);
+    __sensor_history_data_week_insert(__gp_wbgt_history->out.data_week, &__g_wbgt_out_present, now);
 
     xSemaphoreGive(__g_data_mutex);
     __sensor_history_data_save();
@@ -1312,6 +1349,17 @@ static void __view_event_handler(void* handler_args, esp_event_base_t base, int3
             break;
         }
 
+        case VIEW_EVENT_SENSOR_WBGT_HISTORY: {
+            bool is_out = *(bool *)event_data;
+            ESP_LOGI(TAG, "event: VIEW_EVENT_SENSOR_WBGT_HISTORY out:%d", is_out);
+            struct view_data_sensor_history_data data;
+            __sensor_history_data_get( is_out ? &__gp_wbgt_history->out : &__gp_wbgt_history->in,  &data);
+            data.sensor_type = is_out ? SENSOR_DATA_WBGT_OUT : SENSOR_DATA_WBGT_IN;
+            data.resolution  = 1;
+            esp_event_post_to(view_event_handle, VIEW_EVENT_BASE, VIEW_EVENT_SENSOR_DATA_HISTORY, &data, sizeof(struct view_data_sensor_history_data ), portMAX_DELAY);
+            break;
+        }
+
         case VIEW_EVENT_SHUTDOWN: {
             ESP_LOGI(TAG, "event: VIEW_EVENT_SHUTDOWN");
             __sensor_shutdown();
@@ -1532,6 +1580,9 @@ int indicator_sensor_init(void)
 
     updata_queue_handle = xQueueCreate(5*2, sizeof( struct updata_queue_msg));
 
+    __gp_wbgt_history = heap_caps_calloc(1, sizeof(struct wbgt_history), MALLOC_CAP_SPIRAM);
+    ESP_ERROR_CHECK(__gp_wbgt_history != NULL ? ESP_OK : ESP_ERR_NO_MEM);
+
     __sensor_history_data_restore();
     __beep_cfg_restore();
     esp_event_post_to(view_event_handle, VIEW_EVENT_BASE, VIEW_EVENT_BEEP_CFG, &__g_beep_enable, sizeof(__g_beep_enable), portMAX_DELAY);
@@ -1563,6 +1614,9 @@ int indicator_sensor_init(void)
                                                             __view_event_handler, NULL, NULL));
     ESP_ERROR_CHECK(esp_event_handler_instance_register_with(view_event_handle, 
                                                             VIEW_EVENT_BASE, VIEW_EVENT_BEEP_CFG_APPLY, 
+                                                            __view_event_handler, NULL, NULL));
+    ESP_ERROR_CHECK(esp_event_handler_instance_register_with(view_event_handle, 
+                                                            VIEW_EVENT_BASE, VIEW_EVENT_SENSOR_WBGT_HISTORY, 
                                                             __view_event_handler, NULL, NULL));
 }
 

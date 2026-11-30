@@ -352,8 +352,34 @@ static void ui_event_sensor_pa_chart(lv_event_t *e)
     }
 }
 
+static void __wbgt_history_request(bool is_out)
+{
+    esp_event_post_to(view_event_handle, VIEW_EVENT_BASE, VIEW_EVENT_SENSOR_WBGT_HISTORY, &is_out, sizeof(is_out), portMAX_DELAY);
+}
+
+static void ui_event_sensor_wbgt_chart(lv_event_t *e)
+{
+    lv_event_code_t event_code = lv_event_get_code(e);
+    lv_obj_t *cur_screen = lv_scr_act();
+    if (event_code == LV_EVENT_CLICKED && cur_screen == ui_screen_sensor)
+    {
+        // 開いたときは室内から表示する
+        lv_obj_clear_state(ui_wbgt_chart_switch, LV_STATE_CHECKED);
+        __wbgt_history_request(false);
+
+        _ui_screen_change(ui_screen_sensor_chart, LV_SCR_LOAD_ANIM_OVER_LEFT, 200, 0);
+    }
+}
+
+static void __wbgt_chart_switch_event_cb(lv_event_t *e)
+{
+    __wbgt_history_request(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+}
+
 static void __sensor_chart_event_init(void)
 {
+    lv_obj_add_event_cb(ui_wbgt, ui_event_sensor_wbgt_chart, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_wbgt_chart_switch, __wbgt_chart_switch_event_cb, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(ui_co2, ui_event_sensor_co2_chart, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_tvoc_2, ui_event_sensor_tvoc_chart, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_temp2, ui_event_sensor_temp_chart, LV_EVENT_ALL, NULL);

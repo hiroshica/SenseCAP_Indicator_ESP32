@@ -1222,8 +1222,26 @@ static void __view_event_handler(void* handler_args, esp_event_base_t base, int3
                     strcpy(sensor_chart.name, "Atmosphere");
                     break;
                 }
+                case SENSOR_DATA_WBGT_IN: {
+                    sensor_chart.color = lv_color_hex(0xE8A020);
+                    sensor_chart.p_info = p_data;
+                    strcpy(sensor_chart.name, "WBGT");
+                    break;
+                }
+                case SENSOR_DATA_WBGT_OUT: {
+                    sensor_chart.color = lv_color_hex(0x3DBFA0);
+                    sensor_chart.p_info = p_data;
+                    strcpy(sensor_chart.name, "WBGT");
+                    break;
+                }
             default:
                 break;
+            }
+            // 室内と屋外の切り替えスイッチは、WBGTのグラフだけに出す
+            if( p_data->sensor_type == SENSOR_DATA_WBGT_IN || p_data->sensor_type == SENSOR_DATA_WBGT_OUT ) {
+                lv_obj_clear_flag(ui_wbgt_chart_select, LV_OBJ_FLAG_HIDDEN);
+            } else {
+                lv_obj_add_flag(ui_wbgt_chart_select, LV_OBJ_FLAG_HIDDEN);
             }
             ESP_LOGI(TAG, "==== update 2===="); 
             sensor_chart_update( &sensor_chart);
