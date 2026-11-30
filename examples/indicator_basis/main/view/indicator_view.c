@@ -1174,13 +1174,34 @@ static void __view_event_handler(void* handler_args, esp_event_base_t base, int3
             break;
         }
         case VIEW_EVENT_WBGT_ATOMOS: {
-            char data_buf[64];
             struct atmosphere_record *atmosphere_record_data = (struct atmosphere_record *)event_data;
             ESP_LOGI(TAG, "event: VIEW_EVENT_WBGT_ATOMOS[%d:%d]", (int)atmosphere_record_data->now_atmosphere, (int)atmosphere_record_data->old_atmosphere);
-            snprintf(data_buf, sizeof(data_buf), "[%4d/%4d]-hPa", (int)atmosphere_record_data->now_atmosphere,(int)atmosphere_record_data->old_atmosphere);
-            lv_label_set_text(ui_infobar1, data_buf);
-            lv_label_set_text(ui_infobar2, data_buf);
-            lv_label_set_text(ui_infobar3, data_buf);
+            break;
+        }
+        case VIEW_EVENT_BEEP_CFG: {
+            bool *p_enable = (bool *)event_data;
+            if( *p_enable ) {
+                lv_obj_add_state(ui_setting_beep_cfg, LV_STATE_CHECKED);
+            } else {
+                lv_obj_clear_state(ui_setting_beep_cfg, LV_STATE_CHECKED);
+            }
+            break;
+        }
+        case VIEW_EVENT_ATMOSPHERE_INFO: {
+            char data_buf[16];
+            struct view_data_atmosphere_info *p_info = (struct view_data_atmosphere_info *)event_data;
+            lv_obj_t *infobars[] = { ui_infobar1, ui_infobar2, ui_infobar3 };
+
+            snprintf(data_buf, sizeof(data_buf), "%dhPa", (int)p_info->value);
+            for( int i = 0; i < sizeof(infobars) / sizeof(infobars[0]); i++ ) {
+                lv_label_set_text(infobars[i], data_buf);
+                if( p_info->alert ) {
+                    lv_obj_set_style_text_color(infobars[i], lv_color_hex(0xFF1010), LV_PART_MAIN | LV_STATE_DEFAULT);
+                } else {
+                    // テーマの文字色に戻す
+                    lv_obj_remove_local_style_prop(infobars[i], LV_STYLE_TEXT_COLOR, LV_PART_MAIN | LV_STATE_DEFAULT);
+                }
+            }
             break;
         }
         default:
