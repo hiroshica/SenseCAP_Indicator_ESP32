@@ -62,10 +62,6 @@ lv_obj_t *ui_humidity_icon_2;
 lv_obj_t *ui_humidity_title_2;
 lv_obj_t *ui_humidity_data_2;
 lv_obj_t *ui_humidity_unit_2;
-lv_obj_t *ui_scrolldots2;
-lv_obj_t *ui_scrolldots21;
-lv_obj_t *ui_scrolldots22;
-lv_obj_t *ui_scrolldots23;
 void ui_event_screen_setting(lv_event_t *e);
 lv_obj_t *ui_screen_setting;
 void ui_event_wifi__st_button_3(lv_event_t *e);
@@ -105,10 +101,6 @@ lv_obj_t *ui_wbgt_out;
 lv_obj_t *ui_wbgt_level;
 lv_obj_t *ui_wbgt_chart_select;
 lv_obj_t *ui_wbgt_chart_switch;
-lv_obj_t *ui_scrolldots3;
-lv_obj_t *ui_scrolldots31;
-lv_obj_t *ui_scrolldots32;
-lv_obj_t *ui_scrolldots33;
 lv_obj_t *ui_screen_display;
 lv_obj_t *ui_wifi_st_4;
 void ui_event_back1(lv_event_t *e);
@@ -263,7 +255,7 @@ void ui_event_screen_sensor(lv_event_t *e)
       }
       if (event_code == LV_EVENT_GESTURE && lv_indev_get_gesture_dir(lv_indev_get_act()) == LV_DIR_LEFT)
       {
-            _ui_screen_change(ui_screen_setting, LV_SCR_LOAD_ANIM_MOVE_LEFT, 200, 0);
+            _ui_screen_change(ui_screen_news, LV_SCR_LOAD_ANIM_MOVE_LEFT, 200, 0);
       }
       if (event_code == LV_EVENT_GESTURE && lv_indev_get_gesture_dir(lv_indev_get_act()) == LV_DIR_TOP)
       {
@@ -290,7 +282,7 @@ void ui_event_screen_setting(lv_event_t *e)
       }
       if (event_code == LV_EVENT_GESTURE && lv_indev_get_gesture_dir(lv_indev_get_act()) == LV_DIR_RIGHT)
       {
-            _ui_screen_change(ui_screen_sensor, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 200, 0);
+            _ui_screen_change(ui_screen_news, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 200, 0);
       }
       if (event_code == LV_EVENT_GESTURE && lv_indev_get_gesture_dir(lv_indev_get_act()) == LV_DIR_TOP)
       {
@@ -451,7 +443,7 @@ void ui_infobar_init(lv_obj_t *ui_infobar)
 
 
 // 気圧の下に出すWBGTの警告。警告がない間は隠しておく
-static void ui_wbgt_infobar_init(lv_obj_t *ui_infobar)
+void ui_wbgt_infobar_init(lv_obj_t *ui_infobar)
 {
       lv_obj_set_width(ui_infobar, LV_SIZE_CONTENT);  /// 1
       lv_obj_set_height(ui_infobar, LV_SIZE_CONTENT); /// 1
@@ -461,6 +453,31 @@ static void ui_wbgt_infobar_init(lv_obj_t *ui_infobar)
       lv_obj_set_style_text_font(ui_infobar, &ui_font_font1, LV_PART_MAIN | LV_STATE_DEFAULT);
       lv_obj_set_style_text_color(ui_infobar, lv_color_hex(0xFF1010), LV_PART_MAIN | LV_STATE_DEFAULT);
       lv_obj_add_flag(ui_infobar, LV_OBJ_FLAG_HIDDEN); /// Flags
+}
+
+// 画面の下に、今の画面の位置を示す点を並べる。indexは時計の画面を0とした番号
+void ui_scrolldots_create(lv_obj_t *screen, int index)
+{
+      lv_obj_t *dots = lv_obj_create(screen);
+      lv_obj_remove_style_all(dots);
+      lv_obj_set_width(dots, 100);
+      lv_obj_set_height(dots, 20);
+      lv_obj_set_y(dots, -20);
+      lv_obj_set_align(dots, LV_ALIGN_BOTTOM_MID);
+      lv_obj_clear_flag(dots, LV_OBJ_FLAG_SCROLLABLE); /// Flags
+      lv_obj_set_flex_flow(dots, LV_FLEX_FLOW_ROW);
+      lv_obj_set_flex_align(dots, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+      for (int i = 0; i < 4; i++)
+      {
+            lv_obj_t *dot = lv_obj_create(dots);
+            lv_obj_remove_style_all(dot);
+            lv_obj_set_size(dot, 7, 7);
+            lv_obj_clear_flag(dot, LV_OBJ_FLAG_SCROLLABLE); /// Flags
+            lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, LV_PART_MAIN | LV_STATE_DEFAULT);
+            lv_obj_set_style_bg_color(dot, lv_color_hex(i == index ? 0xFFFFFF : 0x4A5560), LV_PART_MAIN | LV_STATE_DEFAULT);
+            lv_obj_set_style_bg_opa(dot, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
+      }
 }
 
 static lv_obj_t *ui_wbgt_label_create(lv_coord_t y, const char *p_text, const lv_font_t *p_font)
@@ -948,39 +965,7 @@ void ui_screen_sensor_screen_init(void)
       lv_label_set_text(ui_weather_credit, "Out: estimated from Open-Meteo.com data (CC BY 4.0)");
       lv_obj_set_style_text_font(ui_weather_credit, &lv_font_montserrat_14, LV_PART_MAIN | LV_STATE_DEFAULT);
 
-      ui_scrolldots2 = lv_obj_create(ui_screen_sensor);
-      lv_obj_set_width(ui_scrolldots2, 100);
-      lv_obj_set_height(ui_scrolldots2, 20);
-      lv_obj_set_x(ui_scrolldots2, 0);
-      lv_obj_set_y(ui_scrolldots2, -20);
-      lv_obj_set_align(ui_scrolldots2, LV_ALIGN_BOTTOM_MID);
-      lv_obj_clear_flag(ui_scrolldots2, LV_OBJ_FLAG_SCROLLABLE); /// Flags
-      lv_obj_set_style_bg_color(ui_scrolldots2, lv_color_hex(0x101418), LV_PART_MAIN | LV_STATE_DEFAULT);
-      lv_obj_set_style_bg_opa(ui_scrolldots2, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
-      lv_obj_set_style_border_color(ui_scrolldots2, lv_color_hex(0x101418), LV_PART_MAIN | LV_STATE_DEFAULT);
-      lv_obj_set_style_border_opa(ui_scrolldots2, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
-
-      ui_scrolldots21 = lv_obj_create(ui_scrolldots2);
-      lv_obj_set_width(ui_scrolldots21, 7);
-      lv_obj_set_height(ui_scrolldots21, 7);
-      lv_obj_set_align(ui_scrolldots21, LV_ALIGN_LEFT_MID);
-      lv_obj_clear_flag(ui_scrolldots21, LV_OBJ_FLAG_SCROLLABLE); /// Flags
-
-      ui_scrolldots22 = lv_obj_create(ui_scrolldots2);
-      lv_obj_set_width(ui_scrolldots22, 7);
-      lv_obj_set_height(ui_scrolldots22, 7);
-      lv_obj_set_align(ui_scrolldots22, LV_ALIGN_RIGHT_MID);
-      lv_obj_clear_flag(ui_scrolldots22, LV_OBJ_FLAG_SCROLLABLE); /// Flags
-
-      ui_scrolldots23 = lv_obj_create(ui_scrolldots2);
-      lv_obj_set_width(ui_scrolldots23, 7);
-      lv_obj_set_height(ui_scrolldots23, 7);
-      lv_obj_set_align(ui_scrolldots23, LV_ALIGN_CENTER);
-      lv_obj_clear_flag(ui_scrolldots23, LV_OBJ_FLAG_SCROLLABLE); /// Flags
-      lv_obj_set_style_bg_color(ui_scrolldots23, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
-      lv_obj_set_style_bg_opa(ui_scrolldots23, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
-      lv_obj_set_style_border_color(ui_scrolldots23, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
-      lv_obj_set_style_border_opa(ui_scrolldots23, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
+      ui_scrolldots_create(ui_screen_sensor, 1);
 
       lv_obj_add_event_cb(ui_wifi__st_button_2, ui_event_wifi__st_button_2, LV_EVENT_ALL, NULL);
       lv_obj_add_event_cb(ui_screen_sensor, ui_event_screen_sensor, LV_EVENT_ALL, NULL);
@@ -1190,39 +1175,7 @@ void ui_screen_setting_screen_init(void)
       lv_obj_set_style_bg_color(ui_setting_wbgt_beep_cfg, lv_color_hex(0x529D53), LV_PART_INDICATOR | LV_STATE_CHECKED);
       lv_obj_set_style_bg_opa(ui_setting_wbgt_beep_cfg, 255, LV_PART_INDICATOR | LV_STATE_CHECKED);
 
-      ui_scrolldots3 = lv_obj_create(ui_screen_setting);
-      lv_obj_set_width(ui_scrolldots3, 100);
-      lv_obj_set_height(ui_scrolldots3, 20);
-      lv_obj_set_x(ui_scrolldots3, 0);
-      lv_obj_set_y(ui_scrolldots3, -20);
-      lv_obj_set_align(ui_scrolldots3, LV_ALIGN_BOTTOM_MID);
-      lv_obj_clear_flag(ui_scrolldots3, LV_OBJ_FLAG_SCROLLABLE); /// Flags
-      lv_obj_set_style_bg_color(ui_scrolldots3, lv_color_hex(0x101418), LV_PART_MAIN | LV_STATE_DEFAULT);
-      lv_obj_set_style_bg_opa(ui_scrolldots3, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
-      lv_obj_set_style_border_color(ui_scrolldots3, lv_color_hex(0x101418), LV_PART_MAIN | LV_STATE_DEFAULT);
-      lv_obj_set_style_border_opa(ui_scrolldots3, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
-
-      ui_scrolldots31 = lv_obj_create(ui_scrolldots3);
-      lv_obj_set_width(ui_scrolldots31, 7);
-      lv_obj_set_height(ui_scrolldots31, 7);
-      lv_obj_set_align(ui_scrolldots31, LV_ALIGN_LEFT_MID);
-      lv_obj_clear_flag(ui_scrolldots31, LV_OBJ_FLAG_SCROLLABLE); /// Flags
-
-      ui_scrolldots32 = lv_obj_create(ui_scrolldots3);
-      lv_obj_set_width(ui_scrolldots32, 7);
-      lv_obj_set_height(ui_scrolldots32, 7);
-      lv_obj_set_align(ui_scrolldots32, LV_ALIGN_RIGHT_MID);
-      lv_obj_clear_flag(ui_scrolldots32, LV_OBJ_FLAG_SCROLLABLE); /// Flags
-      lv_obj_set_style_bg_color(ui_scrolldots32, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
-      lv_obj_set_style_bg_opa(ui_scrolldots32, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
-      lv_obj_set_style_border_color(ui_scrolldots32, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
-      lv_obj_set_style_border_opa(ui_scrolldots32, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
-
-      ui_scrolldots33 = lv_obj_create(ui_scrolldots3);
-      lv_obj_set_width(ui_scrolldots33, 7);
-      lv_obj_set_height(ui_scrolldots33, 7);
-      lv_obj_set_align(ui_scrolldots33, LV_ALIGN_CENTER);
-      lv_obj_clear_flag(ui_scrolldots33, LV_OBJ_FLAG_SCROLLABLE); /// Flags
+      ui_scrolldots_create(ui_screen_setting, 3);
 
       lv_obj_add_event_cb(ui_wifi__st_button_3, ui_event_wifi__st_button_3, LV_EVENT_ALL, NULL);
       lv_obj_add_event_cb(ui_setting_wifi, ui_event_setting_wifi, LV_EVENT_ALL, NULL);
@@ -1879,6 +1832,7 @@ void ui_init(void)
       lv_disp_set_theme(dispp, theme);
       ui_screen_time_screen_init();
       ui_screen_sensor_screen_init();
+      ui_screen_news_screen_init();
       ui_screen_setting_screen_init();
       ui_screen_display_screen_init();
       ui_screen_date_time_screen_init();

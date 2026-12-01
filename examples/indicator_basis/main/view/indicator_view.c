@@ -829,7 +829,7 @@ static void __wbgt_value_text(char *p_buf, size_t len, const char *p_name, const
 static void __wbgt_display_update(const struct view_data_wbgt *p_data)
 {
     char data_buf[32];
-    lv_obj_t *infobars[] = { ui_wbgt_infobar1, ui_wbgt_infobar2, ui_wbgt_infobar3 };
+    lv_obj_t *infobars[] = { ui_wbgt_infobar1, ui_wbgt_infobar2, ui_wbgt_infobar3, ui_wbgt_infobar4 };
 
     // 区分が高い方を警告に使う。同じなら数値が大きい方
     bool use_out = p_data->out.level > p_data->in.level ||
@@ -923,6 +923,7 @@ static void __view_event_handler(void* handler_args, esp_event_base_t base, int3
             lv_snprintf(buf, sizeof(buf), "%02d:%02d", hour, timeinfo.tm_min);
             lv_label_set_text(ui_time2, buf);
             lv_label_set_text(ui_time3, buf);
+            lv_label_set_text(ui_news_time, buf);
 
             switch (timeinfo.tm_wday)
             {
@@ -938,6 +939,10 @@ static void __view_event_handler(void* handler_args, esp_event_base_t base, int3
             char buf1[32];
             lv_snprintf(buf1, sizeof(buf1), "%s, %02d / %02d / %04d", p_wday_str,  timeinfo.tm_mday, timeinfo.tm_mon+1, timeinfo.tm_year+1900);
             lv_label_set_text(ui_date, buf1);
+
+            static const char *const wday_jp[] = { "日", "月", "火", "水", "木", "金", "土" };
+            lv_snprintf(buf1, sizeof(buf1), "%d月%d日(%s)", timeinfo.tm_mon+1, timeinfo.tm_mday, wday_jp[timeinfo.tm_wday]);
+            lv_label_set_text(ui_news_date, buf1);
             break;
         }
 
@@ -1293,10 +1298,23 @@ static void __view_event_handler(void* handler_args, esp_event_base_t base, int3
             __wbgt_display_update((struct view_data_wbgt *)event_data);
             break;
         }
+        case VIEW_EVENT_NEWS: {
+            ESP_LOGI(TAG, "event: VIEW_EVENT_NEWS");
+            struct view_data_news *p_news = (struct view_data_news *)event_data;
+            char updated[32] = "";
+            if( p_news->time != 0 ) {
+                struct tm tm = { 0 };
+                localtime_r(&p_news->time, &tm);
+                snprintf(updated, sizeof(updated), "%02d:%02dに更新", tm.tm_hour, tm.tm_min);
+            }
+            ui_news_set(p_news->p_text, updated);
+            free(p_news->p_text);
+            break;
+        }
         case VIEW_EVENT_ATMOSPHERE_INFO: {
             char data_buf[16];
             struct view_data_atmosphere_info *p_info = (struct view_data_atmosphere_info *)event_data;
-            lv_obj_t *infobars[] = { ui_infobar1, ui_infobar2, ui_infobar3 };
+            lv_obj_t *infobars[] = { ui_infobar1, ui_infobar2, ui_infobar3, ui_infobar4 };
 
             snprintf(data_buf, sizeof(data_buf), "%dhPa", (int)p_info->value);
             for( int i = 0; i < sizeof(infobars) / sizeof(infobars[0]); i++ ) {

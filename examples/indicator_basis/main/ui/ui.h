@@ -64,10 +64,6 @@ extern lv_obj_t *ui_humidity_icon_2;
 extern lv_obj_t *ui_humidity_title_2;
 extern lv_obj_t *ui_humidity_data_2;
 extern lv_obj_t *ui_humidity_unit_2;
-extern lv_obj_t *ui_scrolldots2;
-extern lv_obj_t *ui_scrolldots21;
-extern lv_obj_t *ui_scrolldots22;
-extern lv_obj_t *ui_scrolldots23;
 void ui_event_screen_setting( lv_event_t * e);
 extern lv_obj_t *ui_screen_setting;
 void ui_event_wifi__st_button_3( lv_event_t * e);
@@ -89,10 +85,6 @@ void ui_event_setting_time( lv_event_t * e);
 extern lv_obj_t *ui_setting_time;
 extern lv_obj_t *ui_setting_time_icon;
 extern lv_obj_t *ui_setting_time_title;
-extern lv_obj_t *ui_scrolldots3;
-extern lv_obj_t *ui_scrolldots31;
-extern lv_obj_t *ui_scrolldots32;
-extern lv_obj_t *ui_scrolldots33;
 extern lv_obj_t *ui_screen_display;
 extern lv_obj_t *ui_wifi_st_4;
 void ui_event_back1( lv_event_t * e);
@@ -180,6 +172,18 @@ extern lv_obj_t *ui_wbgt_level;
 extern lv_obj_t *ui_wbgt_chart_select;
 extern lv_obj_t *ui_wbgt_chart_switch;
 
+extern lv_obj_t *ui_screen_news;
+extern lv_obj_t *ui_news_time;
+extern lv_obj_t *ui_news_date;
+extern lv_obj_t *ui_infobar4;
+extern lv_obj_t *ui_wbgt_infobar4;
+void ui_infobar_init(lv_obj_t *ui_infobar);
+void ui_wbgt_infobar_init(lv_obj_t *ui_infobar);
+void ui_scrolldots_create(lv_obj_t *screen, int index);
+void ui_screen_news_screen_init(void);
+// p_textはnews_parse.hの形式の文章、p_updatedは更新時刻の表示
+void ui_news_set(const char *p_text, const char *p_updated);
+
 LV_IMG_DECLARE( ui_img_wifi_disconet_png);   // assets/wifi_disconet.png
 LV_IMG_DECLARE( ui_img_location_png);   // assets/location.png
 LV_IMG_DECLARE( ui_img_temp_1_png);   // assets/temp_1.png
@@ -203,7 +207,7 @@ LV_FONT_DECLARE( ui_font_font1);
 LV_FONT_DECLARE( ui_font_font2);
 LV_FONT_DECLARE( ui_font_font3);
 LV_FONT_DECLARE( ui_font_font4);
-//LV_FONT_DECLARE(Japan1);
+LV_FONT_DECLARE( ui_font_jp24);  // 日本語。tools/gen_jp_font.pyで作る
 
 void ui_init(void);
 

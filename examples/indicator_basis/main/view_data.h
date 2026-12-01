@@ -152,6 +152,13 @@ struct view_data_wbgt
 };
 
 
+// 気象ニュース
+struct view_data_news
+{
+    char   *p_text; // news_parse.hの形式の文章。受け取った画面側がfreeする
+    time_t  time;   // 取得した時刻。0なら表示しない
+};
+
 enum {
     VIEW_EVENT_SCREEN_START = 0,  // uint8_t, enum start_screen, which screen when start
 
@@ -208,6 +215,8 @@ enum {
     VIEW_EVENT_WBGT_BEEP_CFG,       // bool  true: 鳴らす (保存値を画面に反映)
     VIEW_EVENT_WBGT_BEEP_CFG_APPLY, // bool  true: 鳴らす (画面での変更を保存)
     VIEW_EVENT_SENSOR_WBGT_HISTORY, // bool  true: 屋外, false: 室内
+
+    VIEW_EVENT_NEWS,                // struct view_data_news
 
     VIEW_EVENT_ALL,
 };

@@ -5,6 +5,9 @@
 #include "cJSON.h"
 #include "indicator_time.h"
 #include "indicator_weather.h"
+#include "indicator_news.h"
+#include "esp_heap_caps.h"
+#include <time.h>
 #include "indicator_wbgt_alert.h"
 #include "esp_wifi.h"
 #include "esp_timer.h"
@@ -29,6 +32,8 @@
 #define DISPLAY_CFG_STORAGE  "city"
 
 #define WEATHER_PERIOD_SEC   (600)
+#define NEWS_PERIOD_SEC      (600)
+#define CLOCK_VALID_TIME     (1700000000)   // これより前なら時計が合っていない
 #define RETRY_MIN_SEC        (10)   // 失敗したら間隔を倍に延ばしながら再試行する
 #define RETRY_MAX_SEC        (600)
 
@@ -42,6 +47,8 @@ struct indicator_city
     int  local_utc_offset;
     float lat;
     float lon;
+    bool  has_area;         // 気象庁の地域が分かった
+    struct news_area area;
     // char country[32];
 
 };
@@ -69,6 +76,7 @@ static int __city_data_prase(const char *p_str)
     if( !weather_location_parse(p_str, &__g_city_model.lat, &__g_city_model.lon) ) {
         return -3;
     }
+    __g_city_model.has_area = news_area_parse(p_str, &__g_city_model.area);
 
     cJSON *root = NULL;
     cJSON* cjson_item = NULL;
@@ -756,14 +764,95 @@ static void __city_name_post(const char *p_name)
     esp_event_post_to(view_event_handle, VIEW_EVENT_BASE, VIEW_EVENT_CITY, city, sizeof(city), portMAX_DELAY);
 }
 
-// 地域を調べ、その地域の屋外の気象データを定期的に取得する
+// p_textはfreeできるもの。画面側がfreeする
+static void __news_post(char *p_text, time_t time)
+{
+    struct view_data_news news = { .p_text = p_text, .time = time };
+    if( p_text == NULL ) {
+        return;
+    }
+    if( esp_event_post_to(view_event_handle, VIEW_EVENT_BASE, VIEW_EVENT_NEWS, &news, sizeof(news), portMAX_DELAY) != ESP_OK ) {
+        free(p_text);
+    }
+}
+
+// くり返し行う取得の、次の時刻と再試行の間隔
+struct http_job
+{
+    int64_t next_time;
+    int     retry_sec;
+};
+
+static void __job_init(struct http_job *p_job, int64_t next_time)
+{
+    p_job->next_time = next_time;
+    p_job->retry_sec = RETRY_MIN_SEC;
+}
+
+static void __job_done(struct http_job *p_job, const char *p_name, bool ok, int period_sec)
+{
+    if( ok ) {
+        __job_init(p_job, __now_sec_get() + period_sec);
+    } else {
+        ESP_LOGE(TAG, "Get %s failed, retry after %ds", p_name, p_job->retry_sec);
+        p_job->next_time = __now_sec_get() + p_job->retry_sec;
+        p_job->retry_sec = __retry_next(p_job->retry_sec);
+    }
+}
+
+static bool __weather_update(uint32_t gen)
+{
+    struct weather_data weather;
+    if( indicator_weather_get(__g_city_model.lat, __g_city_model.lon, &weather) != 0 ) {
+        return false;
+    }
+
+    struct wbgt_result wbgt = indicator_wbgt_outdoor(weather.temp, weather.humidity, weather.solar, weather.wind);
+    ESP_LOGI(TAG, "weather temp:%.1f, humidity:%.0f, solar:%.0f, wind:%.1f, wbgt:%d",
+             weather.temp, weather.humidity, weather.solar, weather.wind, wbgt.value);
+
+    // 取得中にWiFiが切れていたら使わない
+    xSemaphoreTake(__g_net_gen_mutex, portMAX_DELAY);
+    if( gen == __g_net_gen ) {
+        indicator_wbgt_alert_outdoor_set(wbgt);
+    }
+    xSemaphoreGive(__g_net_gen_mutex);
+    return true;
+}
+
+static bool __news_update(uint32_t gen)
+{
+    if( !__g_city_model.has_area ) {
+        __news_post(strdup("この地域の気象ニュースは表示できません（日本国内のみ）"), 0);
+        return true;
+    }
+
+    bool ok = false;
+    ESP_LOGI(TAG, "news area: %s, %s, %s", __g_city_model.area.warning, __g_city_model.area.forecast, __g_city_model.area.center);
+    char *p_text = indicator_news_get(&__g_city_model.area, &ok);
+    if( gen != __net_gen_get() ) {
+        // 取得中にWiFiが切れていたら使わない
+        free(p_text);
+        return false;
+    }
+    time_t now = time(NULL);
+    __news_post(p_text, now >= CLOCK_VALID_TIME ? now : 0);
+    return ok;
+}
+
+// 地域を調べ、その地域の屋外の気象データと気象ニュースを定期的に取得する
 static void __indicator_http_task(void *p_arg)
 {
     uint32_t gen = __net_gen_get();
     bool city_flag = false;
-    int retry_sec = RETRY_MIN_SEC;
-    int64_t next_time = 0;
     int64_t city_time = -RETRY_MIN_SEC; // 最後に地域を調べた時刻
+    struct http_job city_job;
+    struct http_job weather_job;
+    struct http_job news_job;
+
+    __job_init(&city_job, 0);
+    __job_init(&weather_job, 0);
+    __job_init(&news_job, 0);
 
     while(1) {
         xSemaphoreTake(__g_http_com_sem, pdMS_TO_TICKS(1000));
@@ -773,17 +862,20 @@ static void __indicator_http_task(void *p_arg)
             gen = __net_gen_get();
             if( city_flag ) {
                 __city_name_post(" -- ");
+                __news_post(strdup("WiFiにつながると、気象ニュースを表示します"), 0);
             }
             city_flag = false;
-            retry_sec = RETRY_MIN_SEC;
-            next_time = city_time + RETRY_MIN_SEC; // 何度も切れるときに続けて調べない
+            __job_init(&city_job, city_time + RETRY_MIN_SEC); // 何度も切れるときに続けて調べない
         }
 
-        if( !net_flag || __now_sec_get() < next_time ) {
+        if( !net_flag ) {
             continue;
         }
 
         if( !city_flag ) {
+            if( __now_sec_get() < city_job.next_time ) {
+                continue;
+            }
             ESP_LOGI(TAG, "start Get city");
             city_time = __now_sec_get();
             memset(&__g_city_model, 0, sizeof(__g_city_model));
@@ -792,40 +884,25 @@ static void __indicator_http_task(void *p_arg)
                 continue;
             }
             if( err != 0 ) {
-                ESP_LOGE(TAG, "Get city failed:%d, retry after %ds", err, retry_sec);
-                next_time = __now_sec_get() + retry_sec;
-                retry_sec = __retry_next(retry_sec);
+                __job_done(&city_job, "city", false, 0);
                 continue;
             }
             ESP_LOGI(TAG, "Get succesfully");
             ESP_LOGI(TAG, "city     : %s", __g_city_model.city);
             ESP_LOGI(TAG, "timezone : %s", __g_city_model.timezone);
             city_flag = true;
-            retry_sec = RETRY_MIN_SEC;
             __city_name_post(__g_city_model.city);
+            __job_init(&weather_job, 0);
+            __job_init(&news_job, 0);
         }
 
-        struct weather_data weather;
-        if( indicator_weather_get(__g_city_model.lat, __g_city_model.lon, &weather) != 0 ) {
-            ESP_LOGE(TAG, "Get weather failed, retry after %ds", retry_sec);
-            next_time = __now_sec_get() + retry_sec;
-            retry_sec = __retry_next(retry_sec);
-            continue;
+        // 片方が失敗しても、もう片方は続ける
+        if( __now_sec_get() >= weather_job.next_time ) {
+            __job_done(&weather_job, "weather", __weather_update(gen), WEATHER_PERIOD_SEC);
         }
-
-        struct wbgt_result wbgt = indicator_wbgt_outdoor(weather.temp, weather.humidity, weather.solar, weather.wind);
-        ESP_LOGI(TAG, "weather temp:%.1f, humidity:%.0f, solar:%.0f, wind:%.1f, wbgt:%d",
-                 weather.temp, weather.humidity, weather.solar, weather.wind, wbgt.value);
-
-        // 取得中にWiFiが切れていたら使わない
-        xSemaphoreTake(__g_net_gen_mutex, portMAX_DELAY);
-        if( gen == __g_net_gen ) {
-            indicator_wbgt_alert_outdoor_set(wbgt);
+        if( __now_sec_get() >= news_job.next_time && gen == __net_gen_get() ) {
+            __job_done(&news_job, "news", __news_update(gen), NEWS_PERIOD_SEC);
         }
-        xSemaphoreGive(__g_net_gen_mutex);
-
-        retry_sec = RETRY_MIN_SEC;
-        next_time = __now_sec_get() + WEATHER_PERIOD_SEC;
     }
 }
 
@@ -858,8 +935,17 @@ static void __view_event_handler(void* handler_args, esp_event_base_t base, int3
     }
 }
 
+static void *__json_malloc(size_t size)
+{
+    return heap_caps_malloc(size, MALLOC_CAP_SPIRAM);
+}
+
 int indicator_city_init(void)
 {
+    // 気象庁のJSONは項目が多いので、cJSONにはPSRAMを使う
+    cJSON_Hooks hooks = { .malloc_fn = __json_malloc, .free_fn = free };
+    cJSON_InitHooks(&hooks);
+
     __g_http_com_sem = xSemaphoreCreateBinary();
     __g_net_gen_mutex = xSemaphoreCreateMutex();
 
