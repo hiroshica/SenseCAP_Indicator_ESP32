@@ -953,8 +953,8 @@ int indicator_city_init(void)
     ESP_ERROR_CHECK(esp_event_handler_instance_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED,
                                                         __wifi_disconnected_handler, NULL, NULL));
 
-    // TLS通信のため、スタックを大きくしている
-    xTaskCreate(&__indicator_http_task, "__indicator_http_task", 1024 * 10, NULL, 10, NULL);
+    // TLS通信のため、スタックを大きくしている。通信や解析で画面の更新(優先度5)を待たせないよう、優先度を下げている
+    xTaskCreate(&__indicator_http_task, "__indicator_http_task", 1024 * 10, NULL, 3, NULL);
 
     ESP_ERROR_CHECK(esp_event_handler_instance_register_with(view_event_handle, 
                                                         VIEW_EVENT_BASE, VIEW_EVENT_WIFI_ST, 

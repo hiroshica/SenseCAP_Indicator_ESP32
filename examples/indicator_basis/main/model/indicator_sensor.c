@@ -60,18 +60,18 @@ struct updata_queue_msg
     time_t  time;
 };
 
-#define SENSOR_HISTORY_DATA_STORAGE  "sensor-data"
-
 static const char *TAG = "sensor-model";
 
 static SemaphoreHandle_t       __g_data_mutex;
 
 static int __cmd_send(uint8_t cmd, void *p_data, uint8_t len);
 
+// NVSには保存しない。10分間隔の履歴(約18KB)はNVS(24KB)では更新できず、
+// 毎回失敗する書き込みに約0.7秒かかっていた。これが画面の乱れの原因と考えられる
 static struct indicator_sensor_history_data  __g_sensor_history_data;
 static struct indicator_sensor_present_data  __g_sensor_present_data;
 
-// WBGTの履歴。NVSの容量が足りないので保存せず、PSRAMにだけ置く
+// WBGTの履歴。PSRAMにだけ置く
 struct wbgt_history
 {
     struct sensor_history_data in;
@@ -169,20 +169,6 @@ static void __sensor_history_data_get( struct sensor_history_data  *p_history, s
     p_data->week_min = min;
 
     xSemaphoreGive(__g_data_mutex);
-}
-
-static void __sensor_history_data_save(void)
-{
-    xSemaphoreTake(__g_data_mutex, portMAX_DELAY);
-    esp_err_t ret = 0;
-    ret = indicator_storage_write(SENSOR_HISTORY_DATA_STORAGE, (void *)&__g_sensor_history_data, sizeof(struct indicator_sensor_history_data));
-    xSemaphoreGive(__g_data_mutex);
-
-    if( ret != ESP_OK ) {
-        ESP_LOGI(TAG, "sensor history data save err:%d", ret);
-    } else {
-        ESP_LOGI(TAG, "sensor history data save successful");
-    }   
 }
 
 static void __sensor_history_data_day_check(struct sensor_data_average p_data_day[], const char *p_sensor_name, time_t now)
@@ -850,7 +836,6 @@ static void __sensor_history_data_day_update(time_t now)
     __sensor_history_data_day_insert( __gp_wbgt_history->out.data_day, &__g_wbgt_out_present, now);
 
     xSemaphoreGive(__g_data_mutex);
-    __sensor_history_data_save();
 }
 
 static void __sensor_history_data_week_update(time_t now)
@@ -871,7 +856,6 @@ static void __sensor_history_data_week_update(time_t now)
     __sensor_history_data_week_insert(__gp_wbgt_history->out.data_week, &__g_wbgt_out_present, now);
 
     xSemaphoreGive(__g_data_mutex);
-    __sensor_history_data_save();
 
 }
 
@@ -1000,26 +984,6 @@ static void sensor_history_data_updata_task(void *arg)
             }
         }
 
-    }
-}
-
-static void __sensor_history_data_restore(void)
-{
-    esp_err_t ret = 0;
-
-    size_t len = sizeof(__g_sensor_history_data);
-    
-    ret = indicator_storage_read(SENSOR_HISTORY_DATA_STORAGE, (void *)&__g_sensor_history_data, &len);
-    if( ret == ESP_OK  && len== (sizeof(__g_sensor_history_data)) ) {
-        ESP_LOGI(TAG, "sensor history data read successful");
-    } else {
-        // err or not find
-        if( ret == ESP_ERR_NVS_NOT_FOUND) {
-            ESP_LOGI(TAG, "sensor history data not find");
-        } else {
-            ESP_LOGI(TAG, "sensor history data read err:%d", ret);
-        }
-        memset(&__g_sensor_history_data, 0 ,sizeof(__g_sensor_history_data));
     }
 }
 
@@ -1583,7 +1547,6 @@ int indicator_sensor_init(void)
     __gp_wbgt_history = heap_caps_calloc(1, sizeof(struct wbgt_history), MALLOC_CAP_SPIRAM);
     ESP_ERROR_CHECK(__gp_wbgt_history != NULL ? ESP_OK : ESP_ERR_NO_MEM);
 
-    __sensor_history_data_restore();
     __beep_cfg_restore();
     esp_event_post_to(view_event_handle, VIEW_EVENT_BASE, VIEW_EVENT_BEEP_CFG, &__g_beep_enable, sizeof(__g_beep_enable), portMAX_DELAY);
 
