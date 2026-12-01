@@ -13,7 +13,7 @@ from ctypes import wintypes as w
 
 NAME = "ui_font_jp24"
 FACE = "Noto Sans JP"
-WEIGHT = 500
+WEIGHT = 700
 SIZE = 24
 BPP = 4
 EXTRA_CHARS = "霙霰雹靄颪濤〜～−－―…‥°²³"

@@ -828,7 +828,7 @@ static void __wbgt_value_text(char *p_buf, size_t len, const char *p_name, const
 
 static void __wbgt_display_update(const struct view_data_wbgt *p_data)
 {
-    char data_buf[32];
+    char data_buf[64];
     lv_obj_t *infobars[] = { ui_wbgt_infobar1, ui_wbgt_infobar2, ui_wbgt_infobar3, ui_wbgt_infobar4 };
 
     // 区分が高い方を警告に使う。同じなら数値が大きい方
@@ -843,29 +843,29 @@ static void __wbgt_display_update(const struct view_data_wbgt *p_data)
     switch (p_high->level)
     {
         case WBGT_LEVEL_WARNING:
-            p_level = "WARNING";
+            p_level = "警戒";
             color = lv_color_hex(0xC08A00);
             break;
         case WBGT_LEVEL_SEVERE:
-            p_level = "SEVERE";
+            p_level = "厳重警戒";
             color = lv_color_hex(0xD9480F);
             break;
         case WBGT_LEVEL_DANGER:
-            p_level = "DANGER";
+            p_level = "危険";
             color = lv_color_hex(0xB00020);
             break;
         default:
             break;
     }
 
-    __wbgt_value_text(data_buf, sizeof(data_buf), "In", &p_data->in);
+    __wbgt_value_text(data_buf, sizeof(data_buf), "室内", &p_data->in);
     lv_label_set_text(ui_wbgt_in, data_buf);
-    __wbgt_value_text(data_buf, sizeof(data_buf), "Out", &p_data->out);
+    __wbgt_value_text(data_buf, sizeof(data_buf), "屋外", &p_data->out);
     lv_label_set_text(ui_wbgt_out, data_buf);
     lv_label_set_text(ui_wbgt_level, p_level);
     lv_obj_set_style_bg_color(ui_wbgt, color, LV_PART_MAIN | LV_STATE_DEFAULT);
 
-    const char *p_name = use_out ? "Out" : "In";
+    const char *p_name = use_out ? "屋外" : "室内";
     if( p_high->has_value ) {
         snprintf(data_buf, sizeof(data_buf), "WBGT %s %d %s", p_name, p_high->value, p_level);
     } else {

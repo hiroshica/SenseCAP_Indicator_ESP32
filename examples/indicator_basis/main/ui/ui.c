@@ -450,7 +450,7 @@ void ui_wbgt_infobar_init(lv_obj_t *ui_infobar)
       lv_obj_set_x(ui_infobar, 130);
       lv_obj_set_y(ui_infobar, 64);
       lv_label_set_text(ui_infobar, "");
-      lv_obj_set_style_text_font(ui_infobar, &ui_font_font1, LV_PART_MAIN | LV_STATE_DEFAULT);
+      lv_obj_set_style_text_font(ui_infobar, &ui_font_jp24, LV_PART_MAIN | LV_STATE_DEFAULT);
       lv_obj_set_style_text_color(ui_infobar, lv_color_hex(0xFF1010), LV_PART_MAIN | LV_STATE_DEFAULT);
       lv_obj_add_flag(ui_infobar, LV_OBJ_FLAG_HIDDEN); /// Flags
 }
@@ -799,9 +799,9 @@ void ui_screen_sensor_screen_init(void)
       lv_obj_set_style_bg_opa(ui_wbgt, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
 
       ui_wbgt_title = ui_wbgt_label_create(-45, "WBGT", &ui_font_font0);
-      ui_wbgt_in = ui_wbgt_label_create(-15, "In --", &ui_font_font1);
-      ui_wbgt_out = ui_wbgt_label_create(12, "Out --", &ui_font_font1);
-      ui_wbgt_level = ui_wbgt_label_create(45, "", &ui_font_font0);
+      ui_wbgt_in = ui_wbgt_label_create(-15, "室内 --", &ui_font_jp24);
+      ui_wbgt_out = ui_wbgt_label_create(14, "屋外 --", &ui_font_jp24);
+      ui_wbgt_level = ui_wbgt_label_create(45, "", &ui_font_jp24);
       ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
       ui_tvoc_2 = lv_btn_create(ui_screen_sensor);
@@ -962,7 +962,7 @@ void ui_screen_sensor_screen_init(void)
       lv_obj_set_x(ui_weather_credit, 0);
       lv_obj_set_y(ui_weather_credit, -60);
       lv_obj_set_align(ui_weather_credit, LV_ALIGN_BOTTOM_MID);
-      lv_label_set_text(ui_weather_credit, "Out: estimated from Open-Meteo.com data (CC BY 4.0)");
+      lv_label_set_text(ui_weather_credit, "Outdoor: estimated from Open-Meteo.com data (CC BY 4.0)");
       lv_obj_set_style_text_font(ui_weather_credit, &lv_font_montserrat_14, LV_PART_MAIN | LV_STATE_DEFAULT);
 
       ui_scrolldots_create(ui_screen_sensor, 1);
@@ -1718,31 +1718,30 @@ void ui_screen_sensor_chart_screen_init()
       lv_label_set_text(ui_sensor_data_title, "Temp"); // modify
       lv_obj_set_style_text_font(ui_sensor_data_title, &ui_font_font1, LV_PART_MAIN | LV_STATE_DEFAULT);
 
-      // WBGTの室内(In)と屋外(Out)の切り替え。WBGTのグラフを開いたときだけ表示する
+      // WBGTの室内と屋外の切り替え。WBGTのグラフを開いたときだけ表示する
       ui_wbgt_chart_select = lv_obj_create(ui_screen_sensor_chart);
       lv_obj_remove_style_all(ui_wbgt_chart_select);
-      lv_obj_set_width(ui_wbgt_chart_select, 130);
+      lv_obj_set_width(ui_wbgt_chart_select, 144);
       lv_obj_set_height(ui_wbgt_chart_select, 34);
-      lv_obj_set_x(ui_wbgt_chart_select, 285);
+      lv_obj_set_x(ui_wbgt_chart_select, 288);
       lv_obj_set_y(ui_wbgt_chart_select, 38);
       lv_obj_clear_flag(ui_wbgt_chart_select, LV_OBJ_FLAG_SCROLLABLE); /// Flags
       lv_obj_add_flag(ui_wbgt_chart_select, LV_OBJ_FLAG_HIDDEN);       /// Flags
 
       lv_obj_t *ui_wbgt_chart_in = lv_label_create(ui_wbgt_chart_select);
       lv_obj_set_align(ui_wbgt_chart_in, LV_ALIGN_LEFT_MID);
-      lv_label_set_text(ui_wbgt_chart_in, "In");
-      lv_obj_set_style_text_font(ui_wbgt_chart_in, &ui_font_font0, LV_PART_MAIN | LV_STATE_DEFAULT);
+      lv_label_set_text(ui_wbgt_chart_in, "室内");
+      lv_obj_set_style_text_font(ui_wbgt_chart_in, &ui_font_jp24, LV_PART_MAIN | LV_STATE_DEFAULT);
 
       lv_obj_t *ui_wbgt_chart_out = lv_label_create(ui_wbgt_chart_select);
       lv_obj_set_align(ui_wbgt_chart_out, LV_ALIGN_RIGHT_MID);
-      lv_label_set_text(ui_wbgt_chart_out, "Out");
-      lv_obj_set_style_text_font(ui_wbgt_chart_out, &ui_font_font0, LV_PART_MAIN | LV_STATE_DEFAULT);
+      lv_label_set_text(ui_wbgt_chart_out, "屋外");
+      lv_obj_set_style_text_font(ui_wbgt_chart_out, &ui_font_jp24, LV_PART_MAIN | LV_STATE_DEFAULT);
 
       // オン/オフではなく選択なので、どちら側でも同じ色にする
       ui_wbgt_chart_switch = lv_switch_create(ui_wbgt_chart_select);
-      lv_obj_set_width(ui_wbgt_chart_switch, 50);
+      lv_obj_set_width(ui_wbgt_chart_switch, 40);
       lv_obj_set_height(ui_wbgt_chart_switch, 25);
-      lv_obj_set_x(ui_wbgt_chart_switch, -8);
       lv_obj_set_align(ui_wbgt_chart_switch, LV_ALIGN_CENTER);
       lv_obj_set_ext_click_area(ui_wbgt_chart_switch, 15);
       lv_obj_set_style_bg_color(ui_wbgt_chart_switch, lv_color_hex(0x4A5560), LV_PART_MAIN | LV_STATE_DEFAULT);

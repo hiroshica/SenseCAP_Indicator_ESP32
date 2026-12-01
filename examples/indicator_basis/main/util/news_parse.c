@@ -6,7 +6,7 @@
 
 // 画面の1行の文字数と高さ。LVGLの座標の上限(8191px)を超えないように、高さは多めに見積もる
 #define LINE_CHARS      (16)
-#define LINE_HEIGHT     (34)
+#define LINE_HEIGHT     (35)
 #define PARA_GAP        (10)
 #define HEIGHT_MAX      (7000)
 
