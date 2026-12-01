@@ -9,3 +9,7 @@ set(EXTRA_COMPONENT_DIRS  ../../components)
 add_compile_options(-fdiagnostics-color=always -w)
 
 project(indicator_basis)
+
+# LVGLのメモリーをPSRAMに置く
+idf_component_get_property(lvgl_lib lvgl COMPONENT_LIB)
+target_compile_options(${lvgl_lib} PRIVATE -include "${CMAKE_SOURCE_DIR}/main/lv_mem_psram.h")
