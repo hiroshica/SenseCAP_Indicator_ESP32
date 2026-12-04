@@ -10,4 +10,9 @@
 #define LV_MEM_CUSTOM_REALLOC(p, size)  heap_caps_realloc_prefer(p, size, 2, MALLOC_CAP_SPIRAM, MALLOC_CAP_DEFAULT)
 #define LV_MEM_CUSTOM_FREE(p)           heap_caps_free(p)
 
+// LVGLのassert(メモリー不足など)で止まったままにならないよう、abortして再起動させる。
+// 標準ではwhile(1)で止まり、画面が固まったり真っ黒になったままになる
+#include <stdlib.h>
+#define LV_ASSERT_HANDLER               abort();
+
 #endif

@@ -27,6 +27,11 @@ void lv_port_sem_take(void);
  */
 void lv_port_sem_give(void);
 
+/**
+ * @brief lvgl_taskが回った回数。描画が止まっていないかの確認に使う
+ */
+uint32_t lv_port_loop_cnt_get(void);
+
 #ifdef __cplusplus
 }
 #endif

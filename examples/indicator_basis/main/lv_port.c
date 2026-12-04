@@ -29,6 +29,7 @@ static lv_indev_t *indev_touchpad = NULL;
 static lv_indev_t *indev_button = NULL;
 static SemaphoreHandle_t lvgl_mutex = NULL;
 static TaskHandle_t lvgl_task_handle;
+static volatile uint32_t lvgl_loop_cnt = 0; // lvgl_taskが回るたびに増える。止まっていないかの確認用
 
 #ifndef CONFIG_LCD_TASK_PRIORITY
 #define CONFIG_LCD_TASK_PRIORITY    5
@@ -361,6 +362,12 @@ static void lvgl_task(void *args)
         xSemaphoreTake(lvgl_mutex, portMAX_DELAY);
         lv_task_handler();
         xSemaphoreGive(lvgl_mutex);
+        lvgl_loop_cnt++;
         vTaskDelay(pdMS_TO_TICKS(LV_PORT_TASK_DELAY_MS));
     }
+}
+
+uint32_t lv_port_loop_cnt_get(void)
+{
+    return lvgl_loop_cnt;
 }

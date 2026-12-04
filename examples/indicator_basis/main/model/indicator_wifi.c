@@ -293,10 +293,18 @@ static void __ping_start(void)
         .on_ping_timeout = NULL,
         .on_ping_end = __ping_end
     };
-    esp_ping_handle_t ping;
-    esp_ping_new_session(&config, &cbs, &ping);
+    esp_ping_handle_t ping = NULL;
+    if( esp_ping_new_session(&config, &cbs, &ping) != ESP_OK || ping == NULL ) {
+        // メモリー不足など。__g_ping_doneはtrueのままにして、次の周期でまた試す
+        ESP_LOGE(TAG, "ping session create failed");
+        return;
+    }
     __g_ping_done = false;
-    esp_ping_start(ping);
+    if( esp_ping_start(ping) != ESP_OK ) {
+        ESP_LOGE(TAG, "ping start failed");
+        esp_ping_delete_session(ping);
+        __g_ping_done = true;
+    }
 }
 
 // net check
@@ -338,9 +346,15 @@ static void __indicator_wifi_task(void *p_arg)
                 wifi_retry_max = 3;
                 s_retry_num =0;
 
+                // 失敗しても止めない(ESP_ERROR_CHECKだと停止してしまう)。次の周期でまた試す
                 esp_wifi_stop();
-                ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA) );
-                ESP_ERROR_CHECK(esp_wifi_start());
+                esp_err_t err = esp_wifi_set_mode(WIFI_MODE_STA);
+                if( err == ESP_OK ) {
+                    err = esp_wifi_start();
+                }
+                if( err != ESP_OK ) {
+                    ESP_LOGE(TAG, "wifi restart failed: %s", esp_err_to_name(err));
+                }
             }
             _g_wifi_model.wifi_reconnect_cnt++;
         }
