@@ -295,19 +295,38 @@ static int __city_get(void)
         ESP_LOGI(TAG, "... set socket receiving timeout success");
 
         /* Read HTTP response */
+        // 受信データはバッファーの残りの分だけ読む。最後の1バイトは終端用に残す
         int recv_len = 0;
+        bool too_long = false;
         bzero(local_response_buffer, sizeof(local_response_buffer));
 
         do {
-            r = read(s, local_response_buffer + recv_len, sizeof(local_response_buffer)-1-recv_len);
-            recv_len += r;
-            for(int i = 0; i < r; i++) {
-                putchar(local_response_buffer[i+recv_len]);
+            int space = (int)sizeof(local_response_buffer) - 1 - recv_len;
+            if( space <= 0 ) {
+                // バッファーがいっぱい。まだ続きがあれば長すぎるので失敗にする
+                char c;
+                r = read(s, &c, 1);
+                too_long = (r > 0);
+                break;
             }
-        } while(r > 0);
+            r = read(s, local_response_buffer + recv_len, space);
+            if( r <= 0 ) {
+                break;  // 読み終わり、またはエラー(負の値はrecv_lenに足さない)
+            }
+            for(int i = 0; i < r; i++) {
+                putchar(local_response_buffer[recv_len + i]);
+            }
+            recv_len += r;
+        } while(1);
+        local_response_buffer[recv_len] = '\0';
 
         ESP_LOGI(TAG, "... done reading from socket. Last read return=%d errno=%d.", r, errno);
         close(s);
+
+        if( too_long ) {
+            ESP_LOGE(TAG, "city response too long");
+            return -1;
+        }
 
         if( recv_len > 0) {
             char *p_json = strstr(local_response_buffer, "\r\n\r\n");
